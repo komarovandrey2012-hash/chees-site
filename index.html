@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Шахматный турнир класса</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f5f5f5; color: #222; }
+  header { background: #1e3a5f; color: #fff; padding: 24px; text-align: center; }
+  nav { display: flex; justify-content: center; gap: 16px; background: #fff; padding: 12px; border-bottom: 1px solid #ddd; flex-wrap: wrap; }
+  nav a { color: #1e3a5f; text-decoration: none; font-weight: 600; }
+  main { max-width: 1000px; margin: 24px auto; padding: 0 16px; }
+  section { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+  h2 { margin-top: 0; color: #1e3a5f; }
+  select { padding: 8px 12px; border-radius: 8px; border: 1px solid #ccc; font-size: 15px; margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: center; }
+  th { background: #f0f4f8; }
+  td.name, th.name { text-align: left; }
+  .mvp-card { display: flex; align-items: center; gap: 16px; background: #f8fafc; border-radius: 10px; padding: 16px; margin-top: 12px; }
+  .mvp-avatar { width: 48px; height: 48px; border-radius: 50%; background: #1e3a5f; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; }
+  .mvp-name { font-size: 18px; font-weight: 700; }
+  .mvp-sub { color: #666; font-size: 14px; }
+  .grid th, .grid td { min-width: 38px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>♟ Шахматный турнир класса</h1>
+  <p>12 участников · круговая система · 11 туров · Chess.com</p>
+</header>
+<nav>
+  <a href="#days">Игровые дни</a>
+  <a href="#mvp">MVP</a>
+  <a href="#players">Участники</a>
+  <a href="#standings">Стата</a>
+  <a href="#platform">Платформа</a>
+  <a href="#grid">Сетка</a>
+</nav>
+<main>
+  <section id="days">
+    <h2>Игровые дни</h2>
+    <select id="day-select"></select>
+    <div id="day-content"></div>
+  </section>
+
+  <section id="mvp">
+    <h2>MVP</h2>
+    <h3 style="margin:16px 0 8px;font-size:16px;color:#444;">MVP игрового дня</h3>
+    <select id="mvp-day-select"></select>
+    <div id="mvp-day-content"></div>
+    <h3 style="margin:24px 0 8px;font-size:16px;color:#444;">MVP всего турнира</h3>
+    <div id="mvp-tournament-content"></div>
+  </section>
+
+  <section id="players">
+    <h2>Участники</h2>
+    <table>
+      <thead><tr><th>#</th><th class="name">Игрок</th><th>Очки</th></tr></thead>
+      <tbody id="players-body"></tbody>
+    </table>
+  </section>
+
+  <section id="standings">
+    <h2>Статистика игроков</h2>
+    <p>Выходят 8 лучших. Тай-брейк: личная встреча, затем рейтинг.</p>
+    <table>
+      <thead><tr><th>Место</th><th class="name">Игрок</th><th>Очки</th><th>В</th><th>Н</th><th>П</th></tr></thead>
+      <tbody id="standings-body"></tbody>
+    </table>
+  </section>
+
+  <section id="platform">
+    <h2>Платформа проведения</h2>
+    <p>Турнир проводится в приложении <strong>Chess.com</strong>.</p>
+    <p>Как создать: «Турниры» → «Создать турнир» → формат «Круговая (Round Robin)» → 12 участников → 11 туров.</p>
+    <p>Ссылка на турнир: <a href="#" target="_blank">вставь ссылку сюда</a></p>
+  </section>
+
+  <section id="grid">
+    <h2>Турнирная сетка (круговая, cross-table)</h2>
+    <div id="grid-wrap" class="grid"></div>
+  </section>
+</main>
+
+<script>
+const players = [
+  { id: 1,  name: 'Дмитрий Виноградов' },
+  { id: 2,  name: 'Андрей Комаров' },
+  { id: 3,  name: 'Влад Антелепян' },
+  { id: 4,  name: 'Иван Чистов' },
+  { id: 5,  name: 'Иван Силин' },
+  { id: 6,  name: 'Максим Хохлов' },
+  { id: 7,  name: 'Дмитрий Ушаков' },
+  { id: 8,  name: 'Григорий Рыкалин' },
+  { id: 9,  name: 'Григорий Иванов' },
+  { id: 10, name: 'Александр Пальнев' },
+  { id: 11, name: 'Егор Тулин' },
+  { id: 12, name: 'Иван Копыльцов' },
+];
+
+const rounds = [
+  [[12,7],[8,6],[9,5],[10,4],[11,3],[1,2]],
+  [[1,12],[2,11],[3,10],[4,9],[5,8],[6,7]],
+  [[2,12],[3,1],[4,11],[5,10],[6,9],[7,8]],
+  [[12,8],[9,7],[10,6],[11,5],[1,4],[2,3]],
+  [[3,12],[4,2],[5,1],[6,11],[7,10],[8,9]],
+  [[12,9],[10,8],[11,7],[1,6],[2,5],[3,4]],
+  [[4,12],[5,3],[6,2],[7,1],[8,11],[9,10]],
+  [[12,10],[11,9],[1,8],[2,7],[3,6],[4,5]],
+  [[5,12],[6,4],[7,3],[8,2],[9,1],[10,11]],
+  [[12,11],[1,10],[2,9],[3,8],[4,7],[5,6]],
+  [[6,12],[7,5],[8,4],[9,3],[10,2],[11,1]],
+];
+
+// РЕЗУЛЬТАТЫ: "белый-чёрный" → 'w' | 'b' | 'd'
+const results = {
+  '1-2': 'w',
+};
+
+const dates = ['—','—','—','—','—','—','—','—','—','—','—'];
+
+function scoreOf(id) {
+  let score = 0, w = 0, d = 0, l = 0;
+  rounds.forEach(r => r.forEach(([white, black]) => {
+    const key = `${white}-${black}`;
+    const res = results[key];
+    if (!res) return;
+    if (white === id || black === id) {
+      const isWhite = white === id;
+      if (res === 'd') { score += 0.5; d++; }
+      else if ((res === 'w' && isWhite) || (res === 'b' && !isWhite)) { score += 1; w++; }
+      else { l++; }
+    }
+  }));
+  return { score, w, d, l };
+}
+
+function roundScoreOf(id, roundIdx) {
+  let score = 0;
+  rounds[roundIdx].forEach(([white, black]) => {
+    const res = results[`${white}-${black}`];
+    if (!res) return;
+    if (white === id) {
+      if (res === 'w') score += 1;
+      else if (res === 'd') score += 0.5;
+    } else if (black === id) {
+      if (res === 'b') score += 1;
+      else if (res === 'd') score += 0.5;
+    }
+  });
+  return score;
+}
+
+function nameOf(id) { return players.find(p => p.id === id).name; }
+
+// --- Выбор игрового дня ---
+const daySelect = document.getElementById('day-select');
+const mvpDaySelect = document.getElementById('mvp-day-select');
+rounds.forEach((_, i) => {
+  const opt = `<option value="${i}">Тур ${i+1}${dates[i] !== '—' ? ' · ' + dates[i] : ''}</option>`;
+  daySelect.innerHTML += opt;
+  mvpDaySelect.innerHTML += opt;
+});
+
+function renderDay(idx) {
+  const r = rounds[idx];
+  let html = `<table><thead><tr><th>Партия</th><th>Результат</th></tr></thead><tbody>`;
+  r.forEach(([white, black]) => {
+    const key = `${white}-${black}`;
+    const res = results[key];
+    let resText = '—';
+    if (res === 'w') resText = `${nameOf(white)} (белые)`;
+    else if (res === 'b') resText = `${nameOf(black)} (чёрные)`;
+    else if (res === 'd') resText = 'Ничья / пат';
+    html += `<tr><td class="name">${nameOf(white)} — ${nameOf(black)}</td><td>${resText}</td></tr>`;
+  });
+  html += `</tbody></table>`;
+  document.getElementById('day-content').innerHTML = html;
+}
+daySelect.addEventListener('change', e => renderDay(+e.target.value));
+renderDay(0);
+
+// --- MVP игрового дня ---
+function renderMvpDay(idx) {
+  let best = null, bestScore = -1;
+  players.forEach(p => {
+    const s = roundScoreOf(p.id, idx);
+    if (s > bestScore) { bestScore = s; best = p; }
+  });
+  if (!best || bestScore === 0) {
+    document.getElementById('mvp-day-content').innerHTML = `<p style="color:#888;">В этом туре пока нет результатов.</p>`;
+    return;
+  }
+  const played = rounds[idx].some(([w, b]) => results[`${w}-${b}`] && (w === best.id || b === best.id));
+  if (!played) {
+    document.getElementById('mvp-day-content').innerHTML = `<p style="color:#888;">Нет данных по этому туру.</p>`;
+    return;
+  }
+  document.getElementById('mvp-day-content').innerHTML = `
+    <div class="mvp-card">
+      <div class="mvp-avatar">${best.name[0]}</div>
+      <div>
+        <div class="mvp-name">${best.name}</div>
+        <div class="mvp-sub">${bestScore} очк. в туре ${idx+1}</div>
+      </div>
+    </div>`;
+}
+mvpDaySelect.addEventListener('change', e => renderMvpDay(+e.target.value));
+renderMvpDay(0);
+
+// --- MVP всего турнира ---
+function renderMvpTournament() {
+  const sorted = players.map(p => ({ ...p, ...scoreOf(p.id) }))
+    .sort((a, b) => b.score - a.score || a.id - b.id);
+  const best = sorted[0];
+  if (!best || best.score === 0) {
+    document.getElementById('mvp-tournament-content').innerHTML = `<p style="color:#888;">Пока нет результатов.</p>`;
+    return;
+  }
+  document.getElementById('mvp-tournament-content').innerHTML = `
+    <div class="mvp-card">
+      <div class="mvp-avatar">${best.name[0]}</div>
+      <div>
+        <div class="mvp-name">${best.name}</div>
+        <div class="mvp-sub">${best.score} очк. · ${best.w} побед · ${best.d} ничьих</div>
+      </div>
+    </div>`;
+}
+renderMvpTournament();
+
+// --- Участники ---
+document.getElementById('players-body').innerHTML = players.map(p => {
+  const s = scoreOf(p.id);
+  return `<tr><td>${p.id}</td><td class="name">${p.name}</td><td>${s.score}</td></tr>`;
+}).join('');
+
+// --- Таблица ---
+const standings = players.map(p => ({ ...p, ...scoreOf(p.id) }))
+  .sort((a, b) => b.score - a.score || a.id - b.id);
+document.getElementById('standings-body').innerHTML = standings.map((p, i) =>
+  `<tr><td>${i+1}</td><td class="name">${p.name}</td><td><strong>${p.score}</strong></td><td>${p.w}</td><td>${p.d}</td><td>${p.l}</td></tr>`
+).join('');
+
+// --- Cross-table ---
+let html = '<table><thead><tr><th class="name">Игрок</th>' +
+  players.map(p => `<th title="${p.name}">${p.id}</th>`).join('') +
+  '<th>Очки</th></tr></thead><tbody>';
+players.forEach(row => {
+  html += `<tr><td class="name">${row.id}. ${row.name}</td>`;
+  players.forEach(col => {
+    if (row.id === col.id) { html += '<td>—</td>'; return; }
+    let val = '';
+    rounds.forEach(r => r.forEach(([w, b]) => {
+      if ((w === row.id && b === col.id) || (w === col.id && b === row.id)) {
+        const res = results[`${w}-${b}`];
+        if (!res) return;
+        if (res === 'd') val = '½';
+        else if ((res === 'w' && w === row.id) || (res === 'b' && b === row.id)) val = '1';
+        else val = '0';
+      }
+    }));
+    html += `<td>${val}</td>`;
+  });
+  html += `<td><strong>${scoreOf(row.id).score}</strong></td></tr>`;
+});
+html += '</tbody></table>';
+document.getElementById('grid-wrap').innerHTML = html;
+</script>
+</body>
+</html>
