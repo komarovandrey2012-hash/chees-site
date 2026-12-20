@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Школьная шахматная лига</title>
+<style>
+  :root {
+    --primary: #1e3a5f; --accent: #2f6fed; --bg: #f5f7fa; --card: #fff;
+    --text: #222; --muted: #777; --border: #ddd; --row: #f0f4f8;
+  }
+  [data-theme="dark"] {
+    --primary: #90c2ff; --accent: #4c8dff; --bg: #12141a; --card: #1c1f27;
+    --text: #e8e8e8; --muted: #9aa0aa; --border: #333844; --row: #232833;
+  }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: var(--bg); color: var(--text); transition: background .2s, color .2s; }
+  header { background: var(--primary); color: #fff; padding: 20px; text-align: center; position: relative; }
+  [data-theme="dark"] header { color: #12141a; }
+  header h1 { margin: 0 0 6px; font-size: 24px; }
+  header p { margin: 0; opacity: .85; font-size: 14px; }
+  #theme-toggle { position: absolute; right: 16px; top: 16px; background: rgba(255,255,255,.2); border: none; border-radius: 8px; padding: 6px 10px; font-size: 18px; cursor: pointer; }
+  #auth-btn { position: absolute; left: 16px; top: 16px; background: rgba(255,255,255,.2); border: none; border-radius: 8px; padding: 6px 10px; font-size: 14px; cursor: pointer; color: inherit; font-weight: 600; }
+  nav { display: flex; justify-content: center; gap: 4px; background: var(--card); padding: 8px; border-bottom: 1px solid var(--border); flex-wrap: wrap; position: sticky; top: 0; z-index: 10; }
+  nav button { background: none; border: none; padding: 10px 14px; font-weight: 600; color: var(--text); cursor: pointer; border-radius: 8px; font-size: 14px; }
+  nav button.active { background: var(--primary); color: #fff; }
+  [data-theme="dark"] nav button.active { color: #12141a; }
+  nav button:hover:not(.active) { background: var(--row); }
+  main { max-width: 1000px; margin: 20px auto; padding: 0 16px; }
+  .tab { display: none; } .tab.active { display: block; }
+  section { background: var(--card); border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  h2 { margin-top: 0; color: var(--primary); font-size: 20px; }
+  h3 { font-size: 16px; color: var(--text); margin: 18px 0 8px; }
+  select, input { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 15px; margin-bottom: 14px; background: var(--card); color: var(--text); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: center; }
+  th { background: var(--row); }
+  td.name, th.name { text-align: left; }
+  .mvp-card { display: flex; align-items: center; gap: 14px; background: var(--row); border-radius: 10px; padding: 14px; margin-top: 10px; }
+  .mvp-avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; flex-shrink: 0; }
+  [data-theme="dark"] .mvp-avatar { color: #12141a; }
+  .mvp-name { font-size: 16px; font-weight: 700; }
+  .mvp-sub { color: var(--muted); font-size: 13px; }
+  .grid th, .grid td { min-width: 34px; padding: 5px; }
+  .news-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .news-date { font-size: 12px; color: var(--muted); }
+  .news-title { font-weight: 700; margin: 2px 0; }
+  .news-text { font-size: 14px; color: var(--text); }
+  .btn { display: inline-block; padding: 8px 14px; background: var(--accent); color: #fff; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; text-decoration: none; font-size: 14px; }
+  .btn:hover { filter: brightness(1.1); }
+  .btn-danger { background: #d9534f; }
+  .stream-box { margin-top: 14px; }
+  .stream-frame { width: 100%; aspect-ratio: 16/9; border: none; border-radius: 10px; background: #000; }
+  .placeholder { background: var(--row); padding: 24px; border-radius: 10px; text-align: center; color: var(--muted); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .card { background: var(--row); border-radius: 10px; padding: 14px; border: 1px solid var(--border); cursor: pointer; transition: transform .1s; }
+  .card:hover { transform: translateY(-2px); }
+  .card h4 { margin: 0 0 6px; color: var(--primary); }
+  .muted { color: var(--muted); font-size: 13px; }
+  #modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 100; align-items: center; justify-content: center; }
+  #modal-bg.open { display: flex; }
+  #modal { background: var(--card); color: var(--text); border-radius: 12px; max-width: 600px; width: 90%; max-height: 80vh; overflow: auto; padding: 20px; position: relative; }
+  #modal-close { position: absolute; right: 12px; top: 8px; background: none; border: none; font-size: 24px; cursor: pointer; color: var(--text); }
+  .admin-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .badge-admin { background: #ffe9a8; color: #7a5b00; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  [data-theme="dark"] .badge-admin { background: #4a3f1a; color: #ffe9a8; }
+</style>
+</head>
+<body data-theme="light">
+<header>
+  <h1>♟ Школьная шахматная лига</h1>
+  <p>Турнир класса · 12 участников · 11 туров · Chess.com / Twitch</p>
+  <button id="theme-toggle" title="Сменить тему">🌙</button>
+  <button id="auth-btn">Войти</button>
+</header>
+
+<nav id="nav">
+  <button data-tab="news" class="active">Новости</button>
+  <button data-tab="tournament">Турнир</button>
+  <button data-tab="streams">Трансляции</button>
+  <button data-tab="archive">Статистика турниров</button>
+  <button data-tab="schools">Топ школ</button>
+  <button data-tab="join">Набор</button>
+  <button data-tab="admin" id="admin-tab-btn" style="display:none">Админ</button>
+</nav>
+
+<main>
+  <div id="tab-news" class="tab active">
+    <section><h2>Лента новостей</h2><div id="news-list"></div></section>
+  </div>
+
+  <div id="tab-tournament" class="tab">
+    <section id="days">
+      <h2>Игровые дни</h2>
+      <select id="day-select"></select>
+      <div id="day-content"></div>
+    </section>
+    <section id="mvp">
+      <h2>MVP</h2>
+      <h3>MVP игрового дня</h3>
+      <select id="mvp-day-select"></select>
+      <div id="mvp-day-content"></div>
+      <h3>MVP всего турнира</h3>
+      <div id="mvp-tournament-content"></div>
+    </section>
+    <section id="players">
+      <h2>Участники</h2>
+      <table><thead><tr><th>#</th><th class="name">Игрок</th><th>Очки</th><th>Действия</th></tr></thead><tbody id="players-body"></tbody></table>
+    </section>
+    <section id="standings">
+      <h2>Статистика игроков</h2>
+      <p class="muted">Сортировка: очки (по убыванию), затем число побед. Выходят 8 лучших.</p>
+      <table><thead><tr><th>Место</th><th class="name">Игрок</th><th>Очки</th><th>В</th><th>Н</th><th>П</th></tr></thead><tbody id="standings-body"></tbody></table>
+    </section>
+    <section id="platform">
+      <h2>Платформа проведения</h2>
+      <p>Турнир проводится в приложении <strong>Chess.com</strong>.</p>
+      <p>Ссылка на турнир: <a href="#" target="_blank">вставь ссылку сюда</a></p>
+    </section>
+    <section id="grid">
+      <h2>Турнирная сетка (круговая)</h2>
+      <div id="grid-wrap" class="grid"></div>
+    </section>
+  </div>
+
+  <div id="tab-streams" class="tab">
+    <section>
+      <h2>Трансляции игровых дней</h2>
+      <p class="muted">Выбери день и партию — плеер откроется прямо на сайте.</p>
+      <select id="stream-day-select"></select>
+      <div id="stream-matches"></div>
+      <div class="stream-box" id="stream-box"></div>
+    </section>
+    <section>
+      <h2>Общий канал турнира</h2>
+      <p class="muted">Основной Twitch-канал лиги: <strong id="main-channel-label"></strong></p>
+      <div id="main-stream-box"></div>
+    </section>
+  </div>
+
+  <div id="tab-archive" class="tab">
+    <section><h2>Статистика турниров</h2><div class="cards" id="archive-cards"></div></section>
+  </div>
+
+  <div id="tab-schools" class="tab">
+    <section>
+      <h2>Топ школ по победам</h2>
+      <table><thead><tr><th>#</th><th class="name">Школа</th><th>Побед</th><th>Очков</th><th>Игроков</th></tr></thead><tbody id="schools-body"></tbody></table>
+    </section>
+  </div>
+
+  <div id="tab-join" class="tab">
+    <section>
+      <h2>Набор на новые турниры</h2>
+      <p>Хочешь сыграть в следующем турнире школы или межшкольной лиги? Заполни форму или напиши организатору.</p>
+      <p><a class="btn" href="#" target="_blank" id="join-link">Открыть форму записи</a></p>
+    </section>
+  </div>
+
+  <div id="tab-admin" class="tab">
+    <section>
+      <h2>Панель администратора</h2>
+      <div id="admin-info"></div>
+
+      <h3>Исключить игрока</h3>
+      <div class="admin-row">
+        <select id="kick-select"></select>
+        <button class="btn btn-danger" onclick="adminKick()">Исключить</button>
+      </div>
+
+      <h3>Создать турнир</h3>
+      <div class="admin-row">
+        <input id="new-tournament-name" placeholder="Название турнира">
+        <input id="new-tournament-date" placeholder="Дата (например, 2027)">
+        <button class="btn" onclick="adminCreateTournament()">Создать</button>
+      </div>
+
+      <h3>Назначить администратора</h3>
+      <div class="admin-row">
+        <select id="promote-select"></select>
+        <button class="btn" onclick="adminPromote()">Назначить</button>
+      </div>
+
+      <h3>Жалобы игроков</h3>
+      <div id="complaints-log"></div>
+
+      <h3>Исключённые игроки</h3>
+      <div id="kicked-log"></div>
+    </section>
+  </div>
+</main>
+
+<div id="modal-bg">
+  <div id="modal">
+    <button id="modal-close">×</button>
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<script>
+// ================== ИГРОКИ ==================
+const players = [
+  { id: 1,  name: 'Андрей Комаров' },
+  { id: 2,  name: 'Егор Тулин' },
+  { id: 3,  name: 'Влад Антелепян' },
+  { id: 4,  name: 'Дмитрий Виноградов' },
+  { id: 5,  name: 'Иван Силин' },
+  { id: 6,  name: 'Максим Хохлов' },
+  { id: 7,  name: 'Григорий Рыкалин' },
+  { id: 8,  name: 'Григорий Иванов' },
+  { id: 9,  name: 'Дмитрий Ушаков' },
+  { id: 10, name: 'Александр Пальнев' },
+  { id: 11, name: 'Иван Копыльцов' },
+  { id: 12, name: 'Иван Чистов' },
+];
+
+// ================== АККАУНТЫ (ЛОКАЛЬНАЯ ИМИТАЦИЯ) ==================
+// ВНИМАНИЕ: пароли в исходнике видны всем. Это только для теста логики!
+const accounts = [
+  { login: 'admin1', password: 'admin1pass', role: 'admin', name: 'Админ 1' },
+  { login: 'admin2', password: 'admin2pass', role: 'admin', name: 'Админ 2' },
+  { login: 'admin3', password: 'admin3pass', role: 'admin', name: 'Админ 3' },
+  { login: 'admin4', password: 'admin4pass', role: 'admin', name: 'Админ 4' },
+  { login: 'admin5', password: 'admin5pass', role: 'admin', name: 'Админ 5' },
+  { login: 'test',   password: 'testpass',   role: 'player', name: 'Тестовый игрок' },
+];
+
+const MAX_ADMINS = 5;
+let session = JSON.parse(localStorage.getItem('session') || 'null');
+
+// Лог жалоб и исключений (хранится в localStorage)
+let complaints = JSON.parse(localStorage.getItem('complaints') || '[]');
+let kicked = JSON.parse(localStorage.getItem('kicked') || '[]');
+let createdTournaments = JSON.parse(localStorage.getItem('createdTournaments') || '[]');
+
+function saveState() {
+  localStorage.setItem('session', JSON.stringify(session));
+  localStorage.setItem('complaints', JSON.stringify(complaints));
+  localStorage.setItem('kicked', JSON.stringify(kicked));
+  localStorage.setItem('createdTournaments', JSON.stringify(createdTournaments));
+}
+
+function adminCount() {
+  return accounts.filter(a => a.role === 'admin').length;
+}
+
+// ================== СЕТКА ==================
+function generateRoundRobin(n) {
+  const ids = Array.from({ length: n }, (_, i) => i + 1);
+  const roundsArr = [];
+  for (let r = 0; r < n - 1; r++) {
+    const pairs = [];
+    for (let i = 0; i < n / 2; i++) {
+      const a = ids[i], b = ids[n - 1 - i];
+      pairs.push(r % 2 === 0 ? [a, b] : [b, a]);
+    }
+    roundsArr.push(pairs);
+    ids.splice(1, 0, ids.pop());
+  }
+  return roundsArr;
+}
+
+const fixedPairs = [[4,1],[5,3],[9,11]];
+
+function buildRounds() {
+  const base = generateRoundRobin(12);
+  const key = ([a,b]) => a < b ? `${a}-${b}` : `${b}-${a}`;
+  const fixedKeys = new Set(fixedPairs.map(key));
+  const cleaned = base.map(r => r.filter(p => !fixedKeys.has(key(p))));
+  const pool = [];
+  const seen = new Set(fixedKeys);
+  cleaned.forEach(r => r.forEach(p => {
+    const k = key(p);
+    if (!seen.has(k)) { seen.add(k); pool.push(p); }
+  }));
+  const round1 = [...fixedPairs];
+  const usedPlayers = new Set(fixedPairs.flat());
+  for (const p of pool) {
+    if (round1.length >= 6) break;
+    if (!usedPlayers.has(p[0]) && !usedPlayers.has(p[1])) {
+      round1.push(p);
+      usedPlayers.add(p[0]); usedPlayers.add(p[1]);
+    }
+  }
+  const round1Keys = new Set(round1.map(key));
+  const remaining = pool.filter(p => !round1Keys.has(key(p)));
+  const roundsArr = [round1];
+  let idx = 0;
+  for (let r = 0; r < 10; r++) {
+    roundsArr.push(remaining.slice(idx, idx + 6));
+    idx += 6;
+  }
+  return roundsArr;
+}
+
+const rounds = buildRounds();
+
+const results = {
+  '4-1': 'w',
+  '5-3': 'w',
+  '9-11': 'w',
+};
+
+const dates = ['—','—','—','—','—','—','—','—','—','—','—'];
+const mainTwitchChannel = 'chess_school_league';
+const matchStreams = {};
+
+const news = [
+  { date: '18.12.2026', title: 'Старт школьной шахматной лиги', text: 'Открыт первый турнир среди 12 участников. Турнир проходит в один круг, каждый сыграет с каждым.' },
+  { date: '19.12.2026', title: 'Первые результаты', text: 'В первом туре Виноградов обыграл Комарова, Силин — Антелепяна, Ушаков — Копыльцова.' },
+];
+
+const schoolsTop = [
+  { school: 'Школа №1', wins: 5, points: 12.5, players: 4 },
+  { school: 'Школа №2', wins: 3, points: 9, players: 3 },
+  { school: 'Школа №3', wins: 2, points: 6.5, players: 2 },
+];
+
+const joinFormUrl = '#';
+
+// ================== ВСПОМОГАТЕЛЬНЫЕ ==================
+function nameOf(id) { return players.find(p => p.id === id).name; }
+
+function scoreOf(id) {
+  let score = 0, w = 0, d = 0, l = 0;
+  rounds.forEach(r => r.forEach(([white, black]) => {
+    const res = results[`${white}-${black}`];
+    if (!res) return;
+    if (white === id || black === id) {
+      const isWhite = white === id;
+      if (res === 'd') { score += 0.5; d++; }
+      else if ((res === 'w' && isWhite) || (res === 'b' && !isWhite)) { score += 1; w++; }
+      else { l++; }
+    }
+  }));
+  return { score, w, d, l };
+}
+
+function roundScoreOf(id, roundIdx) {
+  let score = 0;
+  rounds[roundIdx].forEach(([white, black]) => {
+    const res = results[`${white}-${black}`];
+    if (!res) return;
+    if (white === id) { if (res === 'w') score += 1; else if (res === 'd') score += 0.5; }
+    else if (black === id) { if (res === 'b') score += 1; else if (res === 'd') score += 0.5; }
+  });
+  return score;
+}
+
+function twitchEmbedUrl(channel) {
+  const parents = ['komarovandrey2012-hash.github.io', 'chees-site.pages.dev', 'localhost'];
+  const parentParams = parents.map(p => `parent=${p}`).join('&');
+  return `https://player.twitch.tv/?channel=${encodeURIComponent(channel)}&${parentParams}&muted=false`;
+}
+
+// ================== ТЕМА ==================
+const themeToggle = document.getElementById('theme-toggle');
+function applyTheme(theme) {
+  document.body.setAttribute('data-theme', theme);
+  themeToggle.textContent = theme === 'dark' ? '☀️' : '🌙';
+  localStorage.setItem('theme', theme);
+}
+themeToggle.addEventListener('click', () => {
+  const cur = document.body.getAttribute('data-theme');
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+});
+applyTheme(localStorage.getItem('theme') || 'light');
+
+// ================== НАВИГАЦИЯ ==================
+document.querySelectorAll('#nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#nav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ================== АВТОРИЗАЦИЯ ==================
+const authBtn = document.getElementById('auth-btn');
+const adminTabBtn = document.getElementById('admin-tab-btn');
+
+function updateAuthUI() {
+  if (session) {
+    authBtn.textContent = `${session.name} (${session.role === 'admin' ? 'админ' : 'игрок'}) · Выйти`;
+    adminTabBtn.style.display = session.role === 'admin' ? 'inline-block' : 'none';
+  } else {
+    authBtn.textContent = 'Войти';
+    adminTabBtn.style.display = 'none';
+  }
+}
+
+authBtn.addEventListener('click', () => {
+  if (session) {
+    session = null;
+    saveState();
+    updateAuthUI();
+    renderStandings();
+    // закрываем админ-вкладку, если она была открыта
+    if (document.getElementById('tab-admin').classList.contains('active')) {
+      document.querySelector('#nav button[data-tab="news"]').click();
+    }
+    return;
+  }
+  openLoginModal();
+});
+
+function openLoginModal() {
+  document.getElementById('modal-content').innerHTML = `
+    <h2>Вход</h2>
+    <p class="muted">Тестовые аккаунты: admin1/admin1pass ... admin5/admin5pass, test/testpass</p>
+    <div class="admin-row">
+      <input id="login-input" placeholder="Логин">
+      <input id="password-input" type="password" placeholder="Пароль">
+      <button class="btn" onclick="doLogin()">Войти</button>
+    </div>
+    <p id="login-error" style="color:#d9534f"></p>
+  `;
+  document.getElementById('modal-bg').classList.add('open');
+}
+
+window.doLogin = function() {
+  const login = document.getElementById('login-input').value.trim();
+  const pass = document.getElementById('password-input').value;
+  const acc = accounts.find(a => a.login === login && a.password === pass);
+  if (!acc) {
+    document.getElementById('login-error').textContent = 'Неверный логин или пароль';
+    return;
+  }
+  session = { login: acc.login, name: acc.name, role: acc.role };
+  saveState();
+  updateAuthUI();
+  renderStandings();
+  document.getElementById('modal-bg').classList.remove('open');
+  if (acc.role === 'admin') renderAdmin();
+};
+
+// ================== НОВОСТИ ==================
+document.getElementById('news-list').innerHTML = news.map(n => `
+  <div class="news-item">
+    <div class="news-date">${n.date}</div>
+    <div class="news-title">${n.title}</div>
+    <div class="news-text">${n.text}</div>
+  </div>
+`).join('');
+
+// ================== ТУРНИР ==================
+const daySelect = document.getElementById('day-select');
+const mvpDaySelect = document.getElementById('mvp-day-select');
+const streamDaySelect = document.getElementById('stream-day-select');
+
+rounds.forEach((_, i) => {
+  const opt = `<option value="${i}">Тур ${i+1}${dates[i] !== '—' ? ' · ' + dates[i] : ''}</option>`;
+  daySelect.innerHTML += opt;
+  mvpDaySelect.innerHTML += opt;
+  streamDaySelect.innerHTML += opt;
+});
+
+function renderDay(idx) {
+  const r = rounds[idx];
+  let html = `<table><thead><tr><th>Партия</th><th>Результат</th></tr></thead><tbody>`;
+  r.forEach(([white, black]) => {
+    const res = results[`${white}-${black}`];
+    let resText = '—';
+    if (res === 'w') resText = `${nameOf(white)} (белые)`;
+    else if (res === 'b') resText = `${nameOf(black)} (чёрные)`;
+    else if (res === 'd') resText = 'Ничья / пат';
+    html += `<tr><td class="name">${nameOf(white)} — ${nameOf(black)}</td><td>${resText}</td></tr>`;
+  });
+  html += `</tbody></table>`;
+  document.getElementById('day-content').innerHTML = html;
+}
+daySelect.addEventListener('change', e => renderDay(+e.target.value));
+renderDay(0);
+
+function renderMvpDay(idx) {
+  let best = null, bestScore = -1;
+  players.forEach(p => {
+    const s = roundScoreOf(p.id, idx);
+    if (s > bestScore) { bestScore = s; best = p; }
+  });
+  if (!best || bestScore === 0) {
+    document.getElementById('mvp-day-content').innerHTML = `<p class="muted">В этом туре пока нет результатов.</p>`;
+    return;
+  }
+  document.getElementById('mvp-day-content').innerHTML = `
+    <div class="mvp-card">
+      <div class="mvp-avatar">${best.name[0]}</div>
+      <div>
+        <div class="mvp-name">${best.name}</div>
+        <div class="mvp-sub">${bestScore} очк. в туре ${idx+1}</div>
+      </div>
+    </div>`;
+}
+mvpDaySelect.addEventListener('change', e => renderMvpDay(+e.target.value));
+renderMvpDay(0);
+
+// ================== ТАБЛИЦА ==================
+function getStandings() {
+  return players
+    .filter(p => !kicked.includes(p.id))
+    .map(p => ({ ...p, ...scoreOf(p.id) }))
+    .sort((a, b) => b.score - a.score || b.w - a.w || a.id - b.id);
+}
+
+function renderStandings() {
+  const standings = getStandings();
+  const best = standings[0];
+  if (best && best.score > 0) {
+    document.getElementById('mvp-tournament-content').innerHTML = `
+      <div class="mvp-card">
+        <div class="mvp-avatar">${best.name[0]}</div>
+        <div>
+          <div class="mvp-name">${best.name}</div>
+          <div class="mvp-sub">${best.score} очк. · ${best.w} побед · ${best.d} ничьих</div>
+        </div>
+      </div>`;
+  } else {
+    document.getElementById('mvp-tournament-content').innerHTML = `<p class="muted">Пока нет результатов.</p>`;
+  }
+
+  document.getElementById('players-body').innerHTML = standings.map(p => `
+    <tr>
+      <td>${p.id}</td>
+      <td class="name">${p.name}</td>
+      <td>${p.score}</td>
+      <td><button class="btn" onclick="complain(${p.id})">Пожаловаться</button></td>
+    </tr>
+  `).join('');
+
+  document.getElementById('standings-body').innerHTML = standings.map((p, i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td class="name">${p.name}</td>
+      <td><strong>${p.score}</strong></td>
+      <td>${p.w}</td><td>${p.d}</td><td>${p.l}</td>
+    </tr>
+  `).join('');
+
+  // Cross-table
+  let gridHtml = '<table><thead><tr><th class="name">Игрок</th>' +
+    players.map(p => `<th title="${p.name}">${p.id}</th>`).join('') +
+    '<th>Очки</th></tr></thead><tbody>';
+  players.forEach(row => {
+    gridHtml += `<tr><td class="name">${row.id}. ${row.name}</td>`;
+    players.forEach(col => {
+      if (row.id === col.id) { gridHtml += '<td>—</td>'; return; }
+      let val = '';
+      rounds.forEach(r => r.forEach(([w, b]) => {
+        if ((w === row.id && b === col.id) || (w === col.id && b === row.id)) {
+          const res = results[`${w}-${b}`];
+          if (!res) return;
+          if (res === 'd') val = '½';
+          else if ((res === 'w' && w === row.id) || (res === 'b' && b === row.id)) val = '1';
+          else val = '0';
+        }
+      }));
+      gridHtml += `<td>${val}</td>`;
+    });
+    gridHtml += `<td><strong>${scoreOf(row.id).score}</strong></td></tr>`;
+  });
+  gridHtml += '</tbody></table>';
+  document.getElementById('grid-wrap').innerHTML = gridHtml;
+}
+
+window.complain = function(id) {
+  const reason = prompt(`Жалоба на ${nameOf(id)}. Причина:`);
+  if (reason === null) return;
+  complaints.push({ targetId: id, targetName: nameOf(id), reason, from: session ? session.name : 'Гость', date: new Date().toLocaleString('ru-RU') });
+  saveState();
+  alert('Жалоба отправлена администратору');
+  if (session && session.role === 'admin') renderAdmin();
+};
+
+renderStandings();
+
+// ================== ТРАНСЛЯЦИИ ==================
+document.getElementById('main-channel-label').textContent = mainTwitchChannel;
+document.getElementById('main-stream-box').innerHTML = mainTwitchChannel
+  ? `<iframe class="stream-frame" src="${twitchEmbedUrl(mainTwitchChannel)}" allowfullscreen></iframe>`
+  : `<div class="placeholder">Общий канал пока не настроен.</div>`;
+
+function renderStreamMatches(dayIdx) {
+  const r = rounds[dayIdx];
+  let html = '<table><thead><tr><th class="name">Партия</th><th>Трансляция</th></tr></thead><tbody>';
+  r.forEach(([white, black]) => {
+    const key = `${dayIdx+1}-${white}-${black}`;
+    const ch = matchStreams[key] || mainTwitchChannel;
+    html += `<tr>
+      <td class="name">${nameOf(white)} — ${nameOf(black)}</td>
+      <td><button class="btn" onclick="showStream('${ch}','${nameOf(white)} — ${nameOf(black)}')">Смотреть</button></td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('stream-matches').innerHTML = html;
+  document.getElementById('stream-box').innerHTML = `<div class="placeholder">Выбери партию и нажми «Смотреть».</div>`;
+}
+
+window.showStream = function(channel, label) {
+  if (!channel) {
+    document.getElementById('stream-box').innerHTML = `<div class="placeholder">Для этой партии канал не назначен.</div>`;
+    return;
+  }
+  document.getElementById('stream-box').innerHTML = `
+    <h3>Трансляция: ${label}</h3>
+    <iframe class="stream-frame" src="${twitchEmbedUrl(channel)}" allowfullscreen></iframe>
+    <p class="muted">Канал: <a href="https://twitch.tv/${channel}" target="_blank">twitch.tv/${channel}</a></p>
+  `;
+};
+streamDaySelect.addEventListener('change', e => renderStreamMatches(+e.target.value));
+renderStreamMatches(0);
+
+// ================== АРХИВ ТУРНИРОВ ==================
+function getTournamentsArchive() {
+  const current = {
+    id: 'current',
+    name: 'Зимний турнир класса',
+    date: '2026',
+    status: 'Идёт',
+    players: players.map(p => { const s = scoreOf(p.id); return { name: p.name, score: s.score, w: s.w, d: s.d, l: s.l }; }),
+    mvp: (() => { const s = players.map(p => ({ ...p, ...scoreOf(p.id) })).sort((a,b) => b.score - a.score || b.w - a.w); return s[0]; })(),
+  };
+  return [current, ...createdTournaments.map(t => ({ ...t, players: [], mvp: null }))];
+}
+
+function renderArchive() {
+  const archive = getTournamentsArchive();
+  document.getElementById('archive-cards').innerHTML = archive.map(t => `
+    <div class="card" onclick="openTournament('${t.id}')">
+      <h4>${t.name}</h4>
+      <div class="muted">${t.date} · ${t.players ? t.players.length : 0} участников</div>
+      <p style="margin:8px 0 0"><strong>MVP:</strong> ${t.mvp ? t.mvp.name + ' (' + t.mvp.score + ')' : '—'}</p>
+      <p class="muted">Статус: ${t.status}</p>
+    </div>
+  `).join('');
+}
+
+window.openTournament = function(id) {
+  const archive = getTournamentsArchive();
+  const t = archive.find(x => x.id === id);
+  if (!t) return;
+  let rows = '';
+  if (t.players && t.players.length) {
+    const sorted = [...t.players].sort((a,b) => b.score - a.score || b.w - a.w);
+    rows = sorted.map((p, i) => `<tr><td>${i+1}</td><td class="name">${p.name}</td><td><strong>${p.score}</strong></td><td>${p.w}</td><td>${p.d}</td><td>${p.l}</td></tr>`).join('');
+  } else {
+    rows = '<tr><td colspan="6" class="muted">Нет данных по этому турниру</td></tr>';
+  }
+  document.getElementById('modal-content').innerHTML = `
+    <h2>${t.name}</h2>
+    <p class="muted">${t.date} · ${t.status}</p>
+    <p><strong>MVP турнира:</strong> ${t.mvp ? t.mvp.name + ' (' + t.mvp.score + ' очк.)' : '—'}</p>
+    <table><thead><tr><th>#</th><th class="name">Игрок</th><th>Очки</th><th>В</th><th>Н</th><th>П</th></tr></thead><tbody>${rows}</tbody></table>
+  `;
+  document.getElementById('modal-bg').classList.add('open');
+};
+renderArchive();
+
+document.getElementById('modal-close').onclick = () => document.getElementById('modal-bg').classList.remove('open');
+document.getElementById('modal-bg').onclick = (e) => { if (e.target.id === 'modal-bg') document.getElementById('modal-bg').classList.remove('open'); };
+
+// ================== ТОП ШКОЛ ==================
+const sortedSchools = [...schoolsTop].sort((a, b) => b.wins - a.wins || b.points - a.points);
+document.getElementById('schools-body').innerHTML = sortedSchools.map((s, i) => `
+  <tr><td>${i+1}</td><td class="name">${s.school}</td><td><strong>${s.wins}</strong></td><td>${s.points}</td><td>${s.players}</td></tr>
+`).join('');
+
+document.getElementById('join-link').href = joinFormUrl;
+
+// ================== АДМИН-ПАНЕЛЬ ==================
+function renderAdmin() {
+  if (!session || session.role !== 'admin') return;
+
+  document.getElementById('admin-info').innerHTML = `
+    <p>Вы вошли как <strong>${session.name}</strong> <span class="badge-admin">админ</span></p>
+    <p class="muted">Админов: ${adminCount()} из ${MAX_ADMINS}</p>
+  `;
+
+  // Исключить
+  const kickSelect = document.getElementById('kick-select');
+  kickSelect.innerHTML = players
+    .filter(p => !kicked.includes(p.id))
+    .map(p => `<option value="${p.id}">${p.id}. ${p.name}</option>`).join('');
+
+  // Назначить админа (только игроков, у которых ещё нет аккаунта админа)
+  const promoteSelect = document.getElementById('promote-select');
+  promoteSelect.innerHTML = players.map(p => `<option value="${p.id}">${p.id}. ${p.name}</option>`).join('');
+
+  // Жалобы
+  document.getElementById('complaints-log').innerHTML = complaints.length
+    ? complaints.map(c => `<p>${c.date} · <strong>${c.from}</strong> → ${c.targetName}: ${c.reason}</p>`).join('')
+    : '<p class="muted">Жалоб пока нет.</p>';
+
+  // Исключённые
+  document.getElementById('kicked-log').innerHTML = kicked.length
+    ? kicked.map(id => `<p>Исключён: <strong>${nameOf(id)}</strong> <button class="btn" onclick="unKick(${id})">Вернуть</button></p>`).join('')
+    : '<p class="muted">Исключённых нет.</p>';
+}
+
+window.adminKick = function() {
+  if (!session || session.role !== 'admin') return;
+  const id = +document.getElementById('kick-select').value;
+  if (!id) return;
+  if (!confirm(`Исключить ${nameOf(id)} из турнира?`)) return;
+  if (!kicked.includes(id)) kicked.push(id);
+  saveState();
+  renderAdmin();
+  renderStandings();
+};
+
+window.unKick = function(id) {
+  if (!session || session.role !== 'admin') return;
+  kicked = kicked.filter(x => x !== id);
+  saveState();
+  renderAdmin();
+  renderStandings();
+};
+
+window.adminCreateTournament = function() {
+  if (!session || session.role !== 'admin') return;
+  const name = document.getElementById('new-tournament-name').value.trim();
+  const date = document.getElementById('new-tournament-date').value.trim();
+  if (!name) { alert('Введите название турнира'); return; }
+  createdTournaments.push({ id: 't' + Date.now(), name, date: date || '—', status: 'Запланирован', players: [], mvp: null });
+  saveState();
+  document.getElementById('new-tournament-name').value = '';
+  document.getElementById('new-tournament-date').value = '';
+  renderArchive();
+  renderAdmin();
+  alert('Турнир создан');
+};
+
+window.adminPromote = function() {
+  if (!session || session.role !== 'admin') return;
+  if (adminCount() >= MAX_ADMINS) { alert('Лимит администраторов (5) достигнут'); return; }
+  const id = +document.getElementById('promote-select').value;
+  if (!id) return;
+  const p = players.find(x => x.id === id);
+  if (!p) return;
+  // Создаём аккаунт админа для игрока (логин = player{id}, пароль = player{id}pass)
+  const login = 'player' + id;
+  if (accounts.some(a => a.login === login)) { alert('У этого игрока уже есть аккаунт админа'); return; }
+  accounts.push({ login, password: login + 'pass', role: 'admin', name: p.name });
+  saveState();
+  renderAdmin();
+  alert(`Назначен админ: ${p.name}. Логин: ${login}, пароль: ${login}pass`);
+};
+
+// ================== СТАРТ ==================
+updateAuthUI();
+if (session && session.role === 'admin') renderAdmin();
+</script>
+</body>
+</html>
