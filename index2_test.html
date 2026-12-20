@@ -30,7 +30,8 @@
   section { background: var(--card); border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
   h2 { margin-top: 0; color: var(--primary); font-size: 20px; }
   h3 { font-size: 16px; color: var(--text); margin: 18px 0 8px; }
-  select, input { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 15px; margin-bottom: 14px; background: var(--card); color: var(--text); }
+  select, input, textarea { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); font-size: 15px; margin-bottom: 14px; background: var(--card); color: var(--text); font-family: inherit; }
+  textarea { width: 100%; min-height: 70px; resize: vertical; }
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { padding: 7px 9px; border-bottom: 1px solid var(--border); text-align: center; }
   th { background: var(--row); }
@@ -41,13 +42,15 @@
   .mvp-name { font-size: 16px; font-weight: 700; }
   .mvp-sub { color: var(--muted); font-size: 13px; }
   .grid th, .grid td { min-width: 34px; padding: 5px; }
-  .news-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .news-item { padding: 12px 0; border-bottom: 1px solid var(--border); position: relative; }
   .news-date { font-size: 12px; color: var(--muted); }
   .news-title { font-weight: 700; margin: 2px 0; }
   .news-text { font-size: 14px; color: var(--text); }
+  .news-actions { margin-top: 6px; display: flex; gap: 8px; }
   .btn { display: inline-block; padding: 8px 14px; background: var(--accent); color: #fff; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; text-decoration: none; font-size: 14px; }
   .btn:hover { filter: brightness(1.1); }
   .btn-danger { background: #d9534f; }
+  .btn-small { padding: 5px 10px; font-size: 12px; }
   .stream-box { margin-top: 14px; }
   .stream-frame { width: 100%; aspect-ratio: 16/9; border: none; border-radius: 10px; background: #000; }
   .placeholder { background: var(--row); padding: 24px; border-radius: 10px; text-align: center; color: var(--muted); }
@@ -63,6 +66,12 @@
   .admin-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
   .badge-admin { background: #ffe9a8; color: #7a5b00; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
   [data-theme="dark"] .badge-admin { background: #4a3f1a; color: #ffe9a8; }
+  .admin-col { display: flex; flex-direction: column; gap: 8px; max-width: 500px; margin-bottom: 12px; }
+  .settings-block { max-width: 500px; display: flex; flex-direction: column; gap: 10px; }
+  .settings-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); gap: 12px; flex-wrap: wrap; }
+  .version-badge { display: inline-block; padding: 3px 8px; border-radius: 999px; background: var(--row); border: 1px solid var(--border); font-size: 12px; font-weight: 700; }
+  .school-row { cursor: pointer; }
+  .school-row:hover { background: var(--row); }
 </style>
 </head>
 <body data-theme="light">
@@ -80,7 +89,9 @@
   <button data-tab="archive">Статистика турниров</button>
   <button data-tab="schools">Топ школ</button>
   <button data-tab="join">Набор</button>
+  <button data-tab="achievements" id="achievements-tab-btn" style="display:none">Достижения</button>
   <button data-tab="admin" id="admin-tab-btn" style="display:none">Админ</button>
+  <button data-tab="settings">Настройки</button>
 </nav>
 
 <main>
@@ -144,6 +155,7 @@
   <div id="tab-schools" class="tab">
     <section>
       <h2>Топ школ по победам</h2>
+      <p class="muted">Нажми на школу, чтобы увидеть топ-5 игроков.</p>
       <table><thead><tr><th>#</th><th class="name">Школа</th><th>Побед</th><th>Очков</th><th>Игроков</th></tr></thead><tbody id="schools-body"></tbody></table>
     </section>
   </div>
@@ -156,13 +168,35 @@
     </section>
   </div>
 
+  <div id="tab-achievements" class="tab">
+    <section>
+      <h2>Мои достижения</h2>
+      <p class="muted" id="achievements-owner"></p>
+      <div id="certificates-list">Загрузка...</div>
+    </section>
+  </div>
+
   <div id="tab-admin" class="tab">
     <section>
       <h2>Панель администратора</h2>
       <div id="admin-info"></div>
 
+      <h3>Публикация новости</h3>
+      <div class="admin-col">
+        <input id="news-date-input" placeholder="Дата (например, 20.12.2026)">
+        <input id="news-title-input" placeholder="Заголовок новости">
+        <textarea id="news-text-input" placeholder="Текст новости"></textarea>
+        <div>
+          <button class="btn" onclick="adminPublishNews()">Опубликовать</button>
+        </div>
+      </div>
+
+      <h3>Управление новостями</h3>
+      <div id="admin-news-list"></div>
+
       <h3>Исключить игрока</h3>
       <div class="admin-row">
+        <select id="kick-tournament-select"></select>
         <select id="kick-select"></select>
         <button class="btn btn-danger" onclick="adminKick()">Исключить</button>
       </div>
@@ -185,6 +219,41 @@
 
       <h3>Исключённые игроки</h3>
       <div id="kicked-log"></div>
+
+      <h3>Проверка сертификата</h3>
+      <div class="admin-row">
+        <input id="cert-input" placeholder="Номер сертификата (CERT-2026-001)">
+        <button class="btn" onclick="verifyCertificate()">Проверить</button>
+      </div>
+      <div id="cert-result"></div>
+    </section>
+  </div>
+
+  <div id="tab-settings" class="tab">
+    <section>
+      <h2>Настройки</h2>
+      <div class="settings-block">
+        <div class="settings-row">
+          <span>Версия сайта</span>
+          <span class="version-badge">2.0.0 · демоверсия</span>
+        </div>
+        <div class="settings-row">
+          <span>Тема оформления</span>
+          <button class="btn btn-small" onclick="toggleThemeFromSettings()">Сменить тему</button>
+        </div>
+        <div class="settings-row">
+          <span>Аккаунт</span>
+          <span id="settings-account-state" class="muted"></span>
+        </div>
+        <div class="settings-row">
+          <span>Разработчик</span>
+          <span class="muted">Комаров Андрей, ученик 8 класса</span>
+        </div>
+      </div>
+      <div class="admin-row" style="margin-top:14px">
+        <button class="btn" id="settings-auth-btn" onclick="settingsAuthAction()">Войти</button>
+        <button class="btn btn-danger" id="settings-logout-btn" style="display:none" onclick="logoutFromSettings()">Выйти из аккаунта</button>
+      </div>
     </section>
   </div>
 </main>
@@ -199,22 +268,24 @@
 <script>
 // ================== ИГРОКИ ==================
 const players = [
-  { id: 1,  name: 'Андрей Комаров' },
-  { id: 2,  name: 'Егор Тулин' },
-  { id: 3,  name: 'Влад Антелепян' },
-  { id: 4,  name: 'Дмитрий Виноградов' },
-  { id: 5,  name: 'Иван Силин' },
-  { id: 6,  name: 'Максим Хохлов' },
-  { id: 7,  name: 'Григорий Рыкалин' },
-  { id: 8,  name: 'Григорий Иванов' },
-  { id: 9,  name: 'Дмитрий Ушаков' },
-  { id: 10, name: 'Александр Пальнев' },
-  { id: 11, name: 'Иван Копыльцов' },
-  { id: 12, name: 'Иван Чистов' },
+  { id: 1,  name: 'Андрей Комаров', school: 'Лицей 32' },
+  { id: 2,  name: 'Егор Тулин', school: 'Лицей 32' },
+  { id: 3,  name: 'Влад Антелепян', school: 'Лицей 32' },
+  { id: 4,  name: 'Дмитрий Виноградов', school: 'Лицей 32' },
+  { id: 5,  name: 'Иван Силин', school: 'Лицей 32' },
+  { id: 6,  name: 'Максим Хохлов', school: 'Лицей 32' },
+  { id: 7,  name: 'Григорий Рыкалин', school: 'Лицей 32' },
+  { id: 8,  name: 'Григорий Иванов', school: 'Лицей 32' },
+  { id: 9,  name: 'Дмитрий Ушаков', school: 'Лицей 32' },
+  { id: 10, name: 'Александр Пальнев', school: 'Лицей 32' },
+  { id: 11, name: 'Иван Копыльцов', school: 'Лицей 32' },
+  { id: 12, name: 'Иван Чистов', school: 'Лицей 32' },
 ];
 
-// ================== АККАУНТЫ (ЛОКАЛЬНАЯ ИМИТАЦИЯ) ==================
-// ВНИМАНИЕ: пароли в исходнике видны всем. Это только для теста логики!
+// Список школ для регистрации и топов
+const schoolsList = ['Лицей 32'];
+
+// ================== АККАУНТЫ ==================
 const accounts = [
   { login: 'admin1', password: 'admin1pass', role: 'admin', name: 'Админ 1' },
   { login: 'admin2', password: 'admin2pass', role: 'admin', name: 'Админ 2' },
@@ -222,21 +293,39 @@ const accounts = [
   { login: 'admin4', password: 'admin4pass', role: 'admin', name: 'Админ 4' },
   { login: 'admin5', password: 'admin5pass', role: 'admin', name: 'Админ 5' },
   { login: 'test',   password: 'testpass',   role: 'player', name: 'Тестовый игрок' },
+  { login: 'игрок', password: '123456789', role: 'player', name: 'Андрей Комаров', firstName: 'Андрей', lastName: 'Комаров', school: 'Лицей 32' },
 ];
+
+let registeredPlayers = JSON.parse(localStorage.getItem('registeredPlayers') || '[]');
+registeredPlayers.forEach(rp => {
+  if (!accounts.some(a => a.login === rp.login)) accounts.push(rp);
+});
 
 const MAX_ADMINS = 5;
 let session = JSON.parse(localStorage.getItem('session') || 'null');
 
-// Лог жалоб и исключений (хранится в localStorage)
 let complaints = JSON.parse(localStorage.getItem('complaints') || '[]');
-let kicked = JSON.parse(localStorage.getItem('kicked') || '[]');
+let kicked = JSON.parse(localStorage.getItem('kicked') || '{}');
 let createdTournaments = JSON.parse(localStorage.getItem('createdTournaments') || '[]');
+let news = JSON.parse(localStorage.getItem('news') || 'null');
+
+if (Array.isArray(kicked)) kicked = { current: kicked };
+
+if (!news) {
+  news = [
+    { id: 'n1', date: '18.12.2026', title: 'Старт школьной шахматной лиги', text: 'Открыт первый турнир среди 12 участников. Турнир проходит в один круг, каждый сыграет с каждым.' },
+    { id: 'n2', date: '19.12.2026', title: 'Первые результаты', text: 'В первом туре Виноградов обыграл Комарова, Силин — Антелепяна, Ушаков — Копыльцова.' },
+  ];
+}
+news.forEach((n, i) => { if (!n.id) n.id = 'n' + (i + 1); });
 
 function saveState() {
   localStorage.setItem('session', JSON.stringify(session));
   localStorage.setItem('complaints', JSON.stringify(complaints));
   localStorage.setItem('kicked', JSON.stringify(kicked));
   localStorage.setItem('createdTournaments', JSON.stringify(createdTournaments));
+  localStorage.setItem('news', JSON.stringify(news));
+  localStorage.setItem('registeredPlayers', JSON.stringify(registeredPlayers));
 }
 
 function adminCount() {
@@ -304,17 +393,6 @@ const dates = ['—','—','—','—','—','—','—','—','—','—','—'
 const mainTwitchChannel = 'chess_school_league';
 const matchStreams = {};
 
-const news = [
-  { date: '18.12.2026', title: 'Старт школьной шахматной лиги', text: 'Открыт первый турнир среди 12 участников. Турнир проходит в один круг, каждый сыграет с каждым.' },
-  { date: '19.12.2026', title: 'Первые результаты', text: 'В первом туре Виноградов обыграл Комарова, Силин — Антелепяна, Ушаков — Копыльцова.' },
-];
-
-const schoolsTop = [
-  { school: 'Школа №1', wins: 5, points: 12.5, players: 4 },
-  { school: 'Школа №2', wins: 3, points: 9, players: 3 },
-  { school: 'Школа №3', wins: 2, points: 6.5, players: 2 },
-];
-
 const joinFormUrl = '#';
 
 // ================== ВСПОМОГАТЕЛЬНЫЕ ==================
@@ -332,7 +410,7 @@ function scoreOf(id) {
       else { l++; }
     }
   }));
-  return { score, w, d, l };
+  return { score, w, d, l, games: w + d + l };
 }
 
 function roundScoreOf(id, roundIdx) {
@@ -352,6 +430,15 @@ function twitchEmbedUrl(channel) {
   return `https://player.twitch.tv/?channel=${encodeURIComponent(channel)}&${parentParams}&muted=false`;
 }
 
+function getKicked(tournamentId) {
+  if (!kicked[tournamentId]) kicked[tournamentId] = [];
+  return kicked[tournamentId];
+}
+
+function isKicked(playerId, tournamentId = 'current') {
+  return getKicked(tournamentId).includes(playerId);
+}
+
 // ================== ТЕМА ==================
 const themeToggle = document.getElementById('theme-toggle');
 function applyTheme(theme) {
@@ -365,6 +452,11 @@ themeToggle.addEventListener('click', () => {
 });
 applyTheme(localStorage.getItem('theme') || 'light');
 
+window.toggleThemeFromSettings = function() {
+  const cur = document.body.getAttribute('data-theme');
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+};
+
 // ================== НАВИГАЦИЯ ==================
 document.querySelectorAll('#nav button').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -372,47 +464,94 @@ document.querySelectorAll('#nav button').forEach(btn => {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    if (btn.dataset.tab === 'achievements') loadCertificates();
   });
 });
 
 // ================== АВТОРИЗАЦИЯ ==================
 const authBtn = document.getElementById('auth-btn');
 const adminTabBtn = document.getElementById('admin-tab-btn');
+const achievementsTabBtn = document.getElementById('achievements-tab-btn');
 
 function updateAuthUI() {
   if (session) {
     authBtn.textContent = `${session.name} (${session.role === 'admin' ? 'админ' : 'игрок'}) · Выйти`;
     adminTabBtn.style.display = session.role === 'admin' ? 'inline-block' : 'none';
+    achievementsTabBtn.style.display = (session.role === 'player' || session.role === 'admin') ? 'inline-block' : 'none';
   } else {
     authBtn.textContent = 'Войти';
     adminTabBtn.style.display = 'none';
+    achievementsTabBtn.style.display = 'none';
+  }
+  updateSettingsUI();
+}
+
+function updateSettingsUI() {
+  const stateEl = document.getElementById('settings-account-state');
+  const loginBtn = document.getElementById('settings-auth-btn');
+  const logoutBtn = document.getElementById('settings-logout-btn');
+  if (!stateEl) return;
+  if (session) {
+    stateEl.textContent = `${session.name} (${session.role === 'admin' ? 'админ' : 'игрок'})`;
+    loginBtn.style.display = 'none';
+    logoutBtn.style.display = 'inline-block';
+  } else {
+    stateEl.textContent = 'Вы не вошли';
+    loginBtn.style.display = 'inline-block';
+    logoutBtn.style.display = 'none';
   }
 }
 
-authBtn.addEventListener('click', () => {
-  if (session) {
-    session = null;
-    saveState();
-    updateAuthUI();
-    renderStandings();
-    // закрываем админ-вкладку, если она была открыта
-    if (document.getElementById('tab-admin').classList.contains('active')) {
-      document.querySelector('#nav button[data-tab="news"]').click();
-    }
-    return;
+function logout() {
+  session = null;
+  saveState();
+  updateAuthUI();
+  renderStandings();
+  if (document.getElementById('tab-admin').classList.contains('active') ||
+      document.getElementById('tab-achievements').classList.contains('active')) {
+    document.querySelector('#nav button[data-tab="news"]').click();
   }
+}
+
+window.logoutFromSettings = function() {
+  if (!confirm('Выйти из аккаунта?')) return;
+  logout();
+};
+
+window.settingsAuthAction = function() {
+  if (session) { logout(); return; }
+  openLoginModal();
+};
+
+authBtn.addEventListener('click', () => {
+  if (session) { logout(); return; }
   openLoginModal();
 });
 
 function openLoginModal() {
+  const schoolOptions = schoolsList.map(s => `<option value="${s}">${s}</option>`).join('');
   document.getElementById('modal-content').innerHTML = `
     <h2>Вход</h2>
-    <p class="muted">Тестовые аккаунты: admin1/admin1pass ... admin5/admin5pass, test/testpass</p>
+    <p class="muted">Тестовые аккаунты: admin1/admin1pass ... admin5/admin5pass, test/testpass, игрок/123456789</p>
     <div class="admin-row">
       <input id="login-input" placeholder="Логин">
       <input id="password-input" type="password" placeholder="Пароль">
       <button class="btn" onclick="doLogin()">Войти</button>
     </div>
+    <hr style="margin:14px 0;border:none;border-top:1px solid var(--border)">
+    <h3>Регистрация игрока</h3>
+    <div class="admin-row">
+      <input id="reg-firstname" placeholder="Имя">
+      <input id="reg-lastname" placeholder="Фамилия">
+    </div>
+    <div class="admin-row">
+      <select id="reg-school">${schoolOptions}</select>
+    </div>
+    <div class="admin-row">
+      <input id="reg-login" placeholder="Логин">
+      <input id="reg-password" type="password" placeholder="Пароль">
+    </div>
+    <button class="btn" onclick="doRegister()">Зарегистрироваться</button>
     <p id="login-error" style="color:#d9534f"></p>
   `;
   document.getElementById('modal-bg').classList.add('open');
@@ -426,22 +565,139 @@ window.doLogin = function() {
     document.getElementById('login-error').textContent = 'Неверный логин или пароль';
     return;
   }
-  session = { login: acc.login, name: acc.name, role: acc.role };
+  session = { login: acc.login, name: acc.name, role: acc.role, firstName: acc.firstName || '', lastName: acc.lastName || '', school: acc.school || '' };
   saveState();
   updateAuthUI();
   renderStandings();
   document.getElementById('modal-bg').classList.remove('open');
   if (acc.role === 'admin') renderAdmin();
+  if (acc.role === 'player') {
+    document.querySelector('#nav button[data-tab="news"]').click();
+  }
+};
+
+window.doRegister = function() {
+  const firstName = document.getElementById('reg-firstname').value.trim();
+  const lastName = document.getElementById('reg-lastname').value.trim();
+  const school = document.getElementById('reg-school').value;
+  const login = document.getElementById('reg-login').value.trim();
+  const password = document.getElementById('reg-password').value;
+  const err = document.getElementById('login-error');
+  if (!firstName || !lastName || !school || !login || !password) {
+    err.textContent = 'Заполните все поля';
+    return;
+  }
+  if (accounts.some(a => a.login === login)) {
+    err.textContent = 'Логин уже занят';
+    return;
+  }
+  const acc = {
+    login, password, role: 'player',
+    name: `${firstName} ${lastName}`,
+    firstName, lastName, school
+  };
+  accounts.push(acc);
+  registeredPlayers.push(acc);
+  saveState();
+  err.textContent = '';
+  document.getElementById('modal-bg').classList.remove('open');
+  alert('Регистрация успешна! Теперь войдите.');
+  openLoginModal();
 };
 
 // ================== НОВОСТИ ==================
-document.getElementById('news-list').innerHTML = news.map(n => `
-  <div class="news-item">
-    <div class="news-date">${n.date}</div>
-    <div class="news-title">${n.title}</div>
-    <div class="news-text">${n.text}</div>
-  </div>
-`).join('');
+function renderNews() {
+  document.getElementById('news-list').innerHTML = news.map(n => `
+    <div class="news-item">
+      <div class="news-date">${n.date}</div>
+      <div class="news-title">${n.title}</div>
+      <div class="news-text">${n.text}</div>
+    </div>
+  `).join('');
+}
+renderNews();
+
+function renderAdminNews() {
+  const box = document.getElementById('admin-news-list');
+  if (!box) return;
+  if (!news.length) {
+    box.innerHTML = '<p class="muted">Новостей нет.</p>';
+    return;
+  }
+  box.innerHTML = news.map(n => `
+    <div class="news-item">
+      <div class="news-date">${n.date} · ${n.id}</div>
+      <div class="news-title">${n.title}</div>
+      <div class="news-text">${n.text}</div>
+      <div class="news-actions">
+        <button class="btn btn-small" onclick="adminEditNews('${n.id}')">Изменить</button>
+        <button class="btn btn-small btn-danger" onclick="adminDeleteNews('${n.id}')">Удалить</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+window.adminPublishNews = function() {
+  if (!session || session.role !== 'admin') return;
+  const date = document.getElementById('news-date-input').value.trim() || new Date().toLocaleDateString('ru-RU');
+  const title = document.getElementById('news-title-input').value.trim();
+  const text = document.getElementById('news-text-input').value.trim();
+  if (!title || !text) { alert('Введите заголовок и текст новости'); return; }
+  news.unshift({ id: 'n' + Date.now(), date, title, text });
+  saveState();
+  renderNews();
+  renderAdminNews();
+  document.getElementById('news-date-input').value = '';
+  document.getElementById('news-title-input').value = '';
+  document.getElementById('news-text-input').value = '';
+  alert('Новость опубликована');
+};
+
+window.adminDeleteNews = function(id) {
+  if (!session || session.role !== 'admin') return;
+  const n = news.find(x => x.id === id);
+  if (!n) return;
+  if (!confirm(`Удалить новость «${n.title}»?`)) return;
+  news = news.filter(x => x.id !== id);
+  saveState();
+  renderNews();
+  renderAdminNews();
+};
+
+window.adminEditNews = function(id) {
+  if (!session || session.role !== 'admin') return;
+  const n = news.find(x => x.id === id);
+  if (!n) return;
+  document.getElementById('modal-content').innerHTML = `
+    <h2>Редактирование новости</h2>
+    <div class="admin-col">
+      <input id="edit-news-date" value="${n.date}">
+      <input id="edit-news-title" value="${n.title}">
+      <textarea id="edit-news-text">${n.text}</textarea>
+      <div>
+        <button class="btn" onclick="saveEditedNews('${n.id}')">Сохранить</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('modal-bg').classList.add('open');
+};
+
+window.saveEditedNews = function(id) {
+  if (!session || session.role !== 'admin') return;
+  const n = news.find(x => x.id === id);
+  if (!n) return;
+  const date = document.getElementById('edit-news-date').value.trim();
+  const title = document.getElementById('edit-news-title').value.trim();
+  const text = document.getElementById('edit-news-text').value.trim();
+  if (!title || !text) { alert('Заголовок и текст не могут быть пустыми'); return; }
+  n.date = date || n.date;
+  n.title = title;
+  n.text = text;
+  saveState();
+  renderNews();
+  renderAdminNews();
+  document.getElementById('modal-bg').classList.remove('open');
+};
 
 // ================== ТУРНИР ==================
 const daySelect = document.getElementById('day-select');
@@ -497,7 +753,7 @@ renderMvpDay(0);
 // ================== ТАБЛИЦА ==================
 function getStandings() {
   return players
-    .filter(p => !kicked.includes(p.id))
+    .filter(p => !isKicked(p.id, 'current'))
     .map(p => ({ ...p, ...scoreOf(p.id) }))
     .sort((a, b) => b.score - a.score || b.w - a.w || a.id - b.id);
 }
@@ -536,7 +792,6 @@ function renderStandings() {
     </tr>
   `).join('');
 
-  // Cross-table
   let gridHtml = '<table><thead><tr><th class="name">Игрок</th>' +
     players.map(p => `<th title="${p.name}">${p.id}</th>`).join('') +
     '<th>Очки</th></tr></thead><tbody>';
@@ -616,7 +871,7 @@ function getTournamentsArchive() {
     name: 'Зимний турнир класса',
     date: '2026',
     status: 'Идёт',
-    players: players.map(p => { const s = scoreOf(p.id); return { name: p.name, score: s.score, w: s.w, d: s.d, l: s.l }; }),
+    players: players.map(p => { const s = scoreOf(p.id); return { id: p.id, name: p.name, score: s.score, w: s.w, d: s.d, l: s.l }; }),
     mvp: (() => { const s = players.map(p => ({ ...p, ...scoreOf(p.id) })).sort((a,b) => b.score - a.score || b.w - a.w); return s[0]; })(),
   };
   return [current, ...createdTournaments.map(t => ({ ...t, players: [], mvp: null }))];
@@ -659,14 +914,80 @@ document.getElementById('modal-close').onclick = () => document.getElementById('
 document.getElementById('modal-bg').onclick = (e) => { if (e.target.id === 'modal-bg') document.getElementById('modal-bg').classList.remove('open'); };
 
 // ================== ТОП ШКОЛ ==================
-const sortedSchools = [...schoolsTop].sort((a, b) => b.wins - a.wins || b.points - a.points);
-document.getElementById('schools-body').innerHTML = sortedSchools.map((s, i) => `
-  <tr><td>${i+1}</td><td class="name">${s.school}</td><td><strong>${s.wins}</strong></td><td>${s.points}</td><td>${s.players}</td></tr>
-`).join('');
+function getSchoolStats(schoolName) {
+  const schoolPlayers = players.filter(p => p.school === schoolName);
+  let wins = 0, points = 0;
+  const list = schoolPlayers.map(p => {
+    const s = scoreOf(p.id);
+    wins += s.w;
+    points += s.score;
+    return { id: p.id, name: p.name, games: s.games, wins: s.w, score: s.score };
+  }).sort((a, b) => b.score - a.score || b.wins - a.wins);
+  return { wins, points, players: list.length, top: list.slice(0, 5) };
+}
+
+function renderSchools() {
+  const stats = schoolsList.map(school => ({ school, ...getSchoolStats(school) }))
+    .sort((a, b) => b.wins - a.wins || b.points - a.points);
+  document.getElementById('schools-body').innerHTML = stats.map((s, i) => `
+    <tr class="school-row" onclick="openSchool('${s.school.replace(/'/g, "\\'")}')">
+      <td>${i+1}</td>
+      <td class="name">${s.school}</td>
+      <td><strong>${s.wins}</strong></td>
+      <td>${s.points}</td>
+      <td>${s.players}</td>
+    </tr>
+  `).join('');
+}
+
+window.openSchool = function(schoolName) {
+  const s = getSchoolStats(schoolName);
+  const rows = s.top.length
+    ? s.top.map((p, i) => `<tr><td>${i+1}</td><td class="name">${p.name}</td><td>${p.games}</td><td>${p.wins}</td><td><strong>${p.score}</strong></td></tr>`).join('')
+    : '<tr><td colspan="5" class="muted">Нет игроков</td></tr>';
+  document.getElementById('modal-content').innerHTML = `
+    <h2>${schoolName}</h2>
+    <p class="muted">Топ-5 игроков школы · всего игроков: ${s.players}</p>
+    <table><thead><tr><th>#</th><th class="name">Игрок</th><th>П</th><th>В</th><th>Очки</th></tr></thead><tbody>${rows}</tbody></table>
+  `;
+  document.getElementById('modal-bg').classList.add('open');
+};
+renderSchools();
 
 document.getElementById('join-link').href = joinFormUrl;
 
 // ================== АДМИН-ПАНЕЛЬ ==================
+function updateKickPlayerSelect() {
+  const tournamentId = document.getElementById('kick-tournament-select').value;
+  const kickSelect = document.getElementById('kick-select');
+  const kickedIds = getKicked(tournamentId);
+
+  let availablePlayers;
+  if (tournamentId === 'current') {
+    availablePlayers = players.filter(p => !kickedIds.includes(p.id));
+  } else {
+    const archive = getTournamentsArchive();
+    const t = archive.find(x => x.id === tournamentId);
+    availablePlayers = (t && t.players && t.players.length)
+      ? t.players.map(pl => ({ id: pl.id || players.find(p => p.name === pl.name)?.id, name: pl.name }))
+           .filter(p => p.id && !kickedIds.includes(p.id))
+      : players.filter(p => !kickedIds.includes(p.id));
+  }
+
+  kickSelect.innerHTML = availablePlayers.length
+    ? availablePlayers.map(p => `<option value="${p.id}">${p.id}. ${p.name}</option>`).join('')
+    : '<option value="">Нет доступных игроков</option>';
+
+  renderKickedLog(tournamentId);
+}
+
+function renderKickedLog(tournamentId) {
+  const kickedIds = getKicked(tournamentId);
+  document.getElementById('kicked-log').innerHTML = kickedIds.length
+    ? kickedIds.map(id => `<p>Исключён: <strong>${nameOf(id)}</strong> <button class="btn" onclick="unKick(${id}, '${tournamentId}')">Вернуть</button></p>`).join('')
+    : '<p class="muted">Исключённых нет.</p>';
+}
+
 function renderAdmin() {
   if (!session || session.role !== 'admin') return;
 
@@ -675,44 +996,44 @@ function renderAdmin() {
     <p class="muted">Админов: ${adminCount()} из ${MAX_ADMINS}</p>
   `;
 
-  // Исключить
-  const kickSelect = document.getElementById('kick-select');
-  kickSelect.innerHTML = players
-    .filter(p => !kicked.includes(p.id))
-    .map(p => `<option value="${p.id}">${p.id}. ${p.name}</option>`).join('');
+  const kickTournamentSelect = document.getElementById('kick-tournament-select');
+  const tournamentsList = getTournamentsArchive();
+  kickTournamentSelect.innerHTML = tournamentsList
+    .map(t => `<option value="${t.id}">${t.name} (${t.status})</option>`).join('');
+  kickTournamentSelect.value = 'current';
+  kickTournamentSelect.onchange = updateKickPlayerSelect;
 
-  // Назначить админа (только игроков, у которых ещё нет аккаунта админа)
+  updateKickPlayerSelect();
+
   const promoteSelect = document.getElementById('promote-select');
   promoteSelect.innerHTML = players.map(p => `<option value="${p.id}">${p.id}. ${p.name}</option>`).join('');
 
-  // Жалобы
   document.getElementById('complaints-log').innerHTML = complaints.length
     ? complaints.map(c => `<p>${c.date} · <strong>${c.from}</strong> → ${c.targetName}: ${c.reason}</p>`).join('')
     : '<p class="muted">Жалоб пока нет.</p>';
 
-  // Исключённые
-  document.getElementById('kicked-log').innerHTML = kicked.length
-    ? kicked.map(id => `<p>Исключён: <strong>${nameOf(id)}</strong> <button class="btn" onclick="unKick(${id})">Вернуть</button></p>`).join('')
-    : '<p class="muted">Исключённых нет.</p>';
+  renderAdminNews();
 }
 
 window.adminKick = function() {
   if (!session || session.role !== 'admin') return;
+  const tournamentId = document.getElementById('kick-tournament-select').value;
   const id = +document.getElementById('kick-select').value;
   if (!id) return;
-  if (!confirm(`Исключить ${nameOf(id)} из турнира?`)) return;
-  if (!kicked.includes(id)) kicked.push(id);
+  const tName = getTournamentsArchive().find(t => t.id === tournamentId)?.name || tournamentId;
+  if (!confirm(`Исключить ${nameOf(id)} из турнира «${tName}»?`)) return;
+  if (!getKicked(tournamentId).includes(id)) getKicked(tournamentId).push(id);
   saveState();
   renderAdmin();
-  renderStandings();
+  if (tournamentId === 'current') renderStandings();
 };
 
-window.unKick = function(id) {
+window.unKick = function(id, tournamentId = 'current') {
   if (!session || session.role !== 'admin') return;
-  kicked = kicked.filter(x => x !== id);
+  kicked[tournamentId] = getKicked(tournamentId).filter(x => x !== id);
   saveState();
   renderAdmin();
-  renderStandings();
+  if (tournamentId === 'current') renderStandings();
 };
 
 window.adminCreateTournament = function() {
@@ -736,7 +1057,6 @@ window.adminPromote = function() {
   if (!id) return;
   const p = players.find(x => x.id === id);
   if (!p) return;
-  // Создаём аккаунт админа для игрока (логин = player{id}, пароль = player{id}pass)
   const login = 'player' + id;
   if (accounts.some(a => a.login === login)) { alert('У этого игрока уже есть аккаунт админа'); return; }
   accounts.push({ login, password: login + 'pass', role: 'admin', name: p.name });
@@ -745,9 +1065,103 @@ window.adminPromote = function() {
   alert(`Назначен админ: ${p.name}. Логин: ${login}, пароль: ${login}pass`);
 };
 
+// ================== СЕРТИФИКАТЫ ==================
+let certsCache = null;
+
+async function fetchCertificates() {
+  if (!certsCache) {
+    const res = await fetch('certificates.json');
+    const data = await res.json();
+    certsCache = data.certificates;
+  }
+  return certsCache;
+}
+
+async function loadCertificates() {
+  const container = document.getElementById('certificates-list');
+  if (!container) return;
+  try {
+    const certs = await fetchCertificates();
+    let list = certs;
+
+    if (session && session.role === 'player') {
+      const fullName = `${session.firstName} ${session.lastName}`.trim();
+      const ownerHint = document.getElementById('achievements-owner');
+      if (ownerHint) {
+        ownerHint.textContent = `Сертификаты игрока: ${fullName} · ${session.school || ''}`;
+      }
+      list = certs.filter(c => {
+        const o = (c.owner || '').toLowerCase();
+        return o.includes(session.firstName.toLowerCase()) && o.includes(session.lastName.toLowerCase());
+      });
+    } else if (session && session.role === 'admin') {
+      const ownerHint = document.getElementById('achievements-owner');
+      if (ownerHint) ownerHint.textContent = 'Все сертификаты (режим администратора)';
+    }
+
+    if (!list.length) {
+      container.innerHTML = '<p class="muted">Сертификатов пока нет.</p>';
+      return;
+    }
+
+    container.innerHTML = list.map(cert => {
+      const medal = cert.place === 1 ? '🥇' : cert.place === 2 ? '🥈' : cert.place === 3 ? '🥉' : '🏅';
+      const expired = new Date(cert.expiresAt) < new Date();
+      const statusText = cert.status === 'revoked' ? 'Отозван'
+        : expired ? 'Срок истёк' : 'Действует';
+      return `
+        <div class="mvp-card" style="margin-bottom:12px">
+          <div class="mvp-avatar">${medal}</div>
+          <div>
+            <div class="mvp-name">${cert.place} место · ${cert.tournament}</div>
+            <div class="mvp-sub">Владелец: ${cert.owner}</div>
+            <div class="mvp-sub">№ ${cert.id} · выдан ${cert.issuedAt} · до ${cert.expiresAt}</div>
+            <div class="mvp-sub">Статус: ${statusText}</div>
+          </div>
+        </div>`;
+    }).join('');
+  } catch (e) {
+    container.innerHTML = '<p class="muted">Не удалось загрузить сертификаты.</p>';
+  }
+}
+
+window.verifyCertificate = async function() {
+  const input = document.getElementById('cert-input').value.trim().toUpperCase();
+  const resultBox = document.getElementById('cert-result');
+  if (!input) { resultBox.innerHTML = 'Введите номер сертификата.'; return; }
+  try {
+    const certs = await fetchCertificates();
+    const cert = certs.find(c => c.id.toUpperCase() === input);
+    if (!cert) {
+      resultBox.innerHTML = `❌ <b>Сертификат не найден.</b> Проверьте номер.`;
+      return;
+    }
+    if (cert.status === 'revoked') {
+      resultBox.innerHTML = `❌ <b>Сертификат отозван.</b><br>№ ${cert.id}`;
+      return;
+    }
+    const expired = new Date(cert.expiresAt) < new Date();
+    if (expired) {
+      resultBox.innerHTML = `⚠️ <b>Срок действия истёк.</b><br>
+        № ${cert.id}<br>Турнир: ${cert.tournament}<br>Место: ${cert.place}<br>
+        Владелец: ${cert.owner}<br>Истёк: ${cert.expiresAt}`;
+      return;
+    }
+    resultBox.innerHTML = `✅ <b>Сертификат подлинный.</b><br>
+      № ${cert.id}<br>Турнир: ${cert.tournament}<br>Место: ${cert.place}<br>
+      Владелец: ${cert.owner}<br>Выдан: ${cert.issuedAt}<br>Действителен до: ${cert.expiresAt}`;
+  } catch (e) {
+    resultBox.innerHTML = 'Ошибка проверки: ' + e.message;
+    console.error(e);
+  }
+};
+
 // ================== СТАРТ ==================
 updateAuthUI();
 if (session && session.role === 'admin') renderAdmin();
+if (session && session.role === 'player') {
+  achievementsTabBtn.style.display = 'inline-block';
+}
 </script>
 </body>
 </html>

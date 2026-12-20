@@ -1,0 +1,13 @@
+{
+  "certificates": [
+    {
+      "id": "CERT-2026-001",
+      "tournament": "Зимний турнир класса",
+      "place": 1,
+      "owner": "Андрей Комаров",
+      "issuedAt": "2026-12-20",
+      "expiresAt": "2027-12-20",
+      "status": "active"
+    }
+  ]
+}
