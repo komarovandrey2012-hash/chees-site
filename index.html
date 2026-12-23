@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <title>Школьная шахматная лига</title>
 <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"></script>
-<script src="supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root {
     --primary: #1e3a5f; --accent: #2f6fed; --bg: #f5f7fa; --card: #fff;
@@ -275,7 +275,7 @@
       <div class="settings-block">
         <div class="settings-row">
           <span>Версия сайта</span>
-          <span class="version-badge">2.3.2 · Supabase</span>
+          <span class="version-badge">2.3.3 · Supabase</span>
         </div>
         <div class="settings-row">
           <span>Тема оформления</span>
@@ -607,13 +607,19 @@ async function initAuth() {
 
 async function setSessionFromUser(user) {
   const sb = getSb();
-  const { data: profile } = await sb.from('profiles').select('*').eq('id', user.id).single();
+  let profile = null;
+  try {
+    const { data } = await sb.from('profiles').select('*').eq('id', user.id).single();
+    profile = data;
+  } catch (e) {
+    console.warn('Профиль не найден:', e);
+  }
   const role = user.app_metadata?.role || profile?.role || 'player';
   currentUserRole = role;
   currentProfile = profile;
   session = {
     login: profile?.login || user.email?.split('@')[0] || '',
-    name: profile?.name || user.email || '',
+    name: profile?.name || profile?.login || user.email || '',
     role: role,
     firstName: profile?.first_name || '',
     lastName: profile?.last_name || '',
@@ -722,9 +728,18 @@ window.doLogin = async function() {
     err.textContent = 'Неверный логин или пароль: ' + error.message;
     return;
   }
-  await setSessionFromUser(data.user);
-  updateAuthUI();
+
   document.getElementById('modal-bg').classList.remove('open');
+
+  try {
+    await setSessionFromUser(data.user);
+  } catch (e) {
+    console.warn('Ошибка загрузки профиля:', e);
+    session = { login, name: login, role: 'player', firstName: '', lastName: '', school: '' };
+    currentUserRole = 'player';
+  }
+
+  updateAuthUI();
   if (currentUserRole === 'admin') renderAdmin();
   if (currentUserRole === 'player') {
     document.querySelector('#nav button[data-tab="news"]').click();
@@ -1408,7 +1423,6 @@ window.downloadPGN = function(tournamentId, roundIdx, matchKey) {
 };
 
 async function adminPastePGN(tournamentId, roundIdx, matchKey) {
-  const sb = getSb();
   try {
     const text = await navigator.clipboard.readText();
     if (!text || !(/\[White\s+"|1\.\s/.test(text))) {
