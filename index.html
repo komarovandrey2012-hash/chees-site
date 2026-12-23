@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Школьная шахматная лига</title>
+<script src="chess.min.js"></script>
 <style>
   :root {
     --primary: #1e3a5f; --accent: #2f6fed; --bg: #f5f7fa; --card: #fff;
@@ -84,7 +85,7 @@
 
 <nav id="nav">
   <button data-tab="news" class="active">Новости</button>
-  <button data-tab="tournament">Турнир</button>
+  <button data-tab="tournament">Турниры</button>
   <button data-tab="streams">Трансляции</button>
   <button data-tab="archive">Статистика турниров</button>
   <button data-tab="schools">Топ школ</button>
@@ -100,6 +101,10 @@
   </div>
 
   <div id="tab-tournament" class="tab">
+    <section>
+      <h2>Выбор турнира</h2>
+      <select id="tournament-select"></select>
+    </section>
     <section id="days">
       <h2>Игровые дни</h2>
       <select id="day-select"></select>
@@ -194,6 +199,16 @@
       <h3>Управление новостями</h3>
       <div id="admin-news-list"></div>
 
+      <h3>PGN партии (из буфера)</h3>
+      <div class="admin-row">
+        <select id="shot-tournament-select"></select>
+        <select id="shot-round-select"></select>
+        <select id="shot-match-select"></select>
+        <button class="btn" onclick="adminPasteScreenshotFromUI()">Вставить PGN из буфера</button>
+        <button class="btn btn-small" onclick="downloadResultsJson()">Скачать results.json</button>
+      </div>
+      <div id="shot-preview"></div>
+
       <h3>Исключить игрока</h3>
       <div class="admin-row">
         <select id="kick-tournament-select"></select>
@@ -235,7 +250,7 @@
       <div class="settings-block">
         <div class="settings-row">
           <span>Версия сайта</span>
-          <span class="version-badge">2.0.0 · демоверсия</span>
+          <span class="version-badge">2.3.0 · демоверсия</span>
         </div>
         <div class="settings-row">
           <span>Тема оформления</span>
@@ -282,7 +297,6 @@ const players = [
   { id: 12, name: 'Иван Чистов', school: 'Лицей 32' },
 ];
 
-// Список школ для регистрации и топов
 const schoolsList = ['Лицей 32'];
 
 // ================== АККАУНТЫ ==================
@@ -308,6 +322,12 @@ let complaints = JSON.parse(localStorage.getItem('complaints') || '[]');
 let kicked = JSON.parse(localStorage.getItem('kicked') || '{}');
 let createdTournaments = JSON.parse(localStorage.getItem('createdTournaments') || '[]');
 let news = JSON.parse(localStorage.getItem('news') || 'null');
+let matchPGN = JSON.parse(localStorage.getItem('matchPGN') || '{}');
+let results = JSON.parse(localStorage.getItem('results') || 'null') || {
+  '4-1': 'w',
+  '5-3': 'w',
+  '9-11': 'w',
+};
 
 if (Array.isArray(kicked)) kicked = { current: kicked };
 
@@ -326,6 +346,8 @@ function saveState() {
   localStorage.setItem('createdTournaments', JSON.stringify(createdTournaments));
   localStorage.setItem('news', JSON.stringify(news));
   localStorage.setItem('registeredPlayers', JSON.stringify(registeredPlayers));
+  localStorage.setItem('matchPGN', JSON.stringify(matchPGN));
+  localStorage.setItem('results', JSON.stringify(results));
 }
 
 function adminCount() {
@@ -383,12 +405,6 @@ function buildRounds() {
 
 const rounds = buildRounds();
 
-const results = {
-  '4-1': 'w',
-  '5-3': 'w',
-  '9-11': 'w',
-};
-
 const dates = ['—','—','—','—','—','—','—','—','—','—','—'];
 const mainTwitchChannel = 'chess_school_league';
 const matchStreams = {};
@@ -439,6 +455,55 @@ function isKicked(playerId, tournamentId = 'current') {
   return getKicked(tournamentId).includes(playerId);
 }
 
+function matchKeyOf(white, black) {
+  return `${white}-${black}`;
+}
+
+// ================== ВЫБОР ТУРНИРА ==================
+let currentTournamentId = 'current';
+
+function getCurrentTournamentId() {
+  return currentTournamentId;
+}
+
+function renderTournamentSelect() {
+  const sel = document.getElementById('tournament-select');
+  const archive = getTournamentsArchive();
+  sel.innerHTML = archive.map(t => `<option value="${t.id}">${t.name} (${t.status})</option>`).join('');
+  sel.value = currentTournamentId;
+  sel.onchange = () => {
+    currentTournamentId = sel.value;
+    renderTournamentView();
+  };
+}
+
+function renderTournamentView() {
+  const isCurrent = currentTournamentId === 'current';
+  document.getElementById('days').style.display = isCurrent ? '' : 'none';
+  document.getElementById('mvp').style.display = isCurrent ? '' : 'none';
+  document.getElementById('players').style.display = isCurrent ? '' : 'none';
+  document.getElementById('standings').style.display = isCurrent ? '' : 'none';
+  document.getElementById('platform').style.display = isCurrent ? '' : 'none';
+  document.getElementById('grid').style.display = isCurrent ? '' : 'none';
+
+  const placeholder = document.getElementById('tournament-placeholder');
+  if (isCurrent) {
+    if (placeholder) placeholder.style.display = 'none';
+    renderDay(+daySelect.value);
+    renderMvpDay(+mvpDaySelect.value);
+    renderStandings();
+  } else {
+    if (!placeholder) {
+      const sec = document.createElement('section');
+      sec.id = 'tournament-placeholder';
+      sec.innerHTML = '<h2>Турнир ещё не начался</h2><p class="muted">Для этого турнира пока нет данных.</p>';
+      document.getElementById('tab-tournament').appendChild(sec);
+    } else {
+      placeholder.style.display = '';
+    }
+  }
+}
+
 // ================== ТЕМА ==================
 const themeToggle = document.getElementById('theme-toggle');
 function applyTheme(theme) {
@@ -465,6 +530,7 @@ document.querySelectorAll('#nav button').forEach(btn => {
     btn.classList.add('active');
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
     if (btn.dataset.tab === 'achievements') loadCertificates();
+    if (btn.dataset.tab === 'tournament') renderTournamentSelect();
   });
 });
 
@@ -712,15 +778,27 @@ rounds.forEach((_, i) => {
 });
 
 function renderDay(idx) {
+  const tournamentId = getCurrentTournamentId();
   const r = rounds[idx];
-  let html = `<table><thead><tr><th>Партия</th><th>Результат</th></tr></thead><tbody>`;
+  let html = `<table><thead><tr><th>Партия</th><th>Результат</th><th>Статистика</th></tr></thead><tbody>`;
   r.forEach(([white, black]) => {
     const res = results[`${white}-${black}`];
     let resText = '—';
     if (res === 'w') resText = `${nameOf(white)} (белые)`;
     else if (res === 'b') resText = `${nameOf(black)} (чёрные)`;
     else if (res === 'd') resText = 'Ничья / пат';
-    html += `<tr><td class="name">${nameOf(white)} — ${nameOf(black)}</td><td>${resText}</td></tr>`;
+
+    const mk = matchKeyOf(white, black);
+    const pgn = matchPGN[`${tournamentId}|${idx}|${mk}`];
+    const statBtn = pgn
+      ? `<button class="btn btn-small" onclick="openMatchStats('${tournamentId}',${idx},'${mk}')">Статистика</button>`
+      : `<span class="muted">нет</span>`;
+
+    html += `<tr>
+      <td class="name">${nameOf(white)} — ${nameOf(black)}</td>
+      <td>${resText}</td>
+      <td>${statBtn}</td>
+    </tr>`;
   });
   html += `</tbody></table>`;
   document.getElementById('day-content').innerHTML = html;
@@ -988,6 +1066,27 @@ function renderKickedLog(tournamentId) {
     : '<p class="muted">Исключённых нет.</p>';
 }
 
+function fillShotSelectors() {
+  const tSel = document.getElementById('shot-tournament-select');
+  tSel.innerHTML = getTournamentsArchive().map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+  const rSel = document.getElementById('shot-round-select');
+  rSel.innerHTML = rounds.map((_, i) => `<option value="${i}">Тур ${i+1}</option>`).join('');
+  tSel.onchange = fillShotMatches;
+  rSel.onchange = fillShotMatches;
+  fillShotMatches();
+}
+
+function fillShotMatches() {
+  const tId = document.getElementById('shot-tournament-select').value;
+  const rIdx = +document.getElementById('shot-round-select').value;
+  const mSel = document.getElementById('shot-match-select');
+  const r = rounds[rIdx];
+  mSel.innerHTML = r.map(([w, b]) => {
+    const mk = `${w}-${b}`;
+    return `<option value="${mk}">${nameOf(w)} — ${nameOf(b)}</option>`;
+  }).join('');
+}
+
 function renderAdmin() {
   if (!session || session.role !== 'admin') return;
 
@@ -1013,6 +1112,7 @@ function renderAdmin() {
     : '<p class="muted">Жалоб пока нет.</p>';
 
   renderAdminNews();
+  fillShotSelectors();
 }
 
 window.adminKick = function() {
@@ -1063,6 +1163,177 @@ window.adminPromote = function() {
   saveState();
   renderAdmin();
   alert(`Назначен админ: ${p.name}. Логин: ${login}, пароль: ${login}pass`);
+};
+
+window.downloadResultsJson = function() {
+  const blob = new Blob([JSON.stringify(results, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'results.json';
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+// ================== PGN + ДОСКА ==================
+let boardGame = null;
+let pgnMoves = [];
+let pgnIndex = 0;
+
+window.openMatchStats = function(tournamentId, roundIdx, matchKey) {
+  const pgn = matchPGN[`${tournamentId}|${roundIdx}|${matchKey}`];
+  if (!pgn) return;
+
+  const headers = {};
+  const headerRe = /\[(\w+)\s+"([^"]*)"\]/g;
+  let m;
+  while ((m = headerRe.exec(pgn))) headers[m[1]] = m[2];
+
+  const movesPart = pgn.replace(/\[[^\]]*\]/g, '').trim();
+  const metaRows = ['White', 'Black', 'Result', 'Date', 'TimeControl', 'Termination', 'Site']
+    .filter(k => headers[k])
+    .map(k => `<tr><td class="name">${k}</td><td>${headers[k]}</td></tr>`).join('');
+
+  pgnMoves = [];
+  try {
+    if (typeof Chess !== 'undefined') {
+      const chess = new Chess();
+      chess.load_pgn(pgn);
+      pgnMoves = chess.history();
+    }
+  } catch (e) { console.warn(e); }
+
+  pgnIndex = 0;
+
+  document.getElementById('modal-content').innerHTML = `
+    <h2>Статистика партии</h2>
+    <table><tbody>${metaRows}</tbody></table>
+    <h3>Партия</h3>
+    <div id="board-view" style="margin:10px 0"></div>
+    <div class="admin-row">
+      <button class="btn btn-small" onclick="boardStep(-1)">◀ Назад</button>
+      <input type="range" id="move-slider" min="0" max="${pgnMoves.length}" value="0" style="flex:1" oninput="boardJump(+this.value)">
+      <button class="btn btn-small" onclick="boardStep(1)">Вперёд ▶</button>
+    </div>
+    <div id="move-label" class="muted"></div>
+    <h3>Ходы</h3>
+    <pre style="white-space:pre-wrap;background:var(--row);padding:12px;border-radius:8px;font-size:13px">${movesPart}</pre>
+    <div class="admin-row">
+      <button class="btn btn-small" onclick="downloadPGN('${tournamentId}',${roundIdx},'${matchKey}')">Скачать PGN</button>
+    </div>
+  `;
+  document.getElementById('modal-bg').classList.add('open');
+  renderBoard();
+};
+
+window.boardStep = function(delta) {
+  pgnIndex = Math.max(0, Math.min(pgnMoves.length, pgnIndex + delta));
+  const slider = document.getElementById('move-slider');
+  if (slider) slider.value = pgnIndex;
+  renderBoard();
+};
+
+window.boardJump = function(idx) {
+  pgnIndex = idx;
+  renderBoard();
+};
+
+function renderBoard() {
+  const view = document.getElementById('board-view');
+  if (!view) return;
+
+  let board;
+  if (typeof Chess !== 'undefined') {
+    const chess = new Chess();
+    pgnMoves.slice(0, pgnIndex).forEach(mv => {
+      try { chess.move(mv); } catch (e) {}
+    });
+    board = chess.board(); // массив 8x8: объекты {type, color} или null
+  } else {
+    board = null;
+  }
+
+  const mapW = { k:'♔', q:'♕', r:'♖', b:'♗', n:'♘', p:'♙' };
+  const mapB = { k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟' };
+
+  let html = '<table style="width:min(360px,100%);border-collapse:collapse;margin:0 auto">';
+  for (let r = 0; r < 8; r++) {
+    html += '<tr>';
+    for (let c = 0; c < 8; c++) {
+      const light = (r + c) % 2 === 0;
+      let piece = '';
+      if (board && board[r][c]) {
+        const p = board[r][c];
+        piece = p.color === 'w' ? mapW[p.type] : mapB[p.type];
+      }
+      html += `<td style="width:12.5%;aspect-ratio:1;background:${light ? '#f0d9b5' : '#b58863'};text-align:center;font-size:clamp(18px,4vw,34px);color:#111">${piece}</td>`;
+    }
+    html += '</tr>';
+  }
+  html += '</table>';
+  view.innerHTML = html;
+
+  const label = document.getElementById('move-label');
+  if (label) {
+    label.textContent = `Ход ${pgnIndex} из ${pgnMoves.length}${pgnIndex > 0 ? ': ' + pgnMoves[pgnIndex - 1] : ''}`;
+  }
+}
+
+window.downloadPGN = function(tournamentId, roundIdx, matchKey) {
+  const pgn = matchPGN[`${tournamentId}|${roundIdx}|${matchKey}`];
+  if (!pgn) return;
+  const blob = new Blob([pgn], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `game_${tournamentId}_${roundIdx}_${matchKey}.pgn`;
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+async function adminPastePGN(tournamentId, roundIdx, matchKey) {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text || !(/\[White\s+"|1\.\s/.test(text))) {
+      alert('В буфере нет PGN. Скопируй партию из Chess.com.');
+      return;
+    }
+    saveMatchPGN(tournamentId, roundIdx, matchKey, text);
+  } catch (e) {
+    alert('Не удалось прочитать буфер. Разреши доступ к буферу в браузере.');
+  }
+}
+
+function saveMatchPGN(tournamentId, roundIdx, matchKey, pgn) {
+  const key = `${tournamentId}|${roundIdx}|${matchKey}`;
+  matchPGN[key] = pgn;
+  localStorage.setItem('matchPGN', JSON.stringify(matchPGN));
+
+  const m = pgn.match(/\[Result\s+"([^"]+)"\]/);
+  if (m) {
+    const r = m[1].trim();
+    let res = null;
+    if (r === '1-0') res = 'w';
+    else if (r === '0-1') res = 'b';
+    else if (r === '1/2-1/2') res = 'd';
+    if (res && tournamentId === 'current') {
+      results[matchKey] = res;
+      saveState();
+      renderStandings();
+      renderDay(roundIdx);
+      renderMvpDay(roundIdx);
+      renderArchive();
+    }
+  }
+}
+
+window.adminPasteScreenshotFromUI = async function() {
+  if (!session || session.role !== 'admin') return;
+  const tId = document.getElementById('shot-tournament-select').value;
+  const rIdx = +document.getElementById('shot-round-select').value;
+  const mk = document.getElementById('shot-match-select').value;
+  await adminPastePGN(tId, rIdx, mk);
+  document.getElementById('shot-preview').innerHTML = `<p class="muted">PGN сохранён для ${mk}</p>`;
 };
 
 // ================== СЕРТИФИКАТЫ ==================
@@ -1162,6 +1433,7 @@ if (session && session.role === 'admin') renderAdmin();
 if (session && session.role === 'player') {
   achievementsTabBtn.style.display = 'inline-block';
 }
+renderTournamentSelect();
 </script>
 </body>
 </html>
