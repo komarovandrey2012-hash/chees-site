@@ -309,7 +309,17 @@
 // ================== SUPABASE INIT ==================
 const SUPABASE_URL = 'https://gtknhnamumbpivyykjlo.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd0a25obmFtdW1icGl2eXlramxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgwNDQyMzUsImV4cCI6MjExMzYyMDIzNX0.yDmzvQHSIcdNuZIqumv4XH6CQ0iUgqhykciZXtKS91M';
-const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+function getSb() {
+  if (!window.supabase) {
+    console.error('Supabase SDK не загружен');
+    return null;
+  }
+  if (!window.__sb) {
+    window.__sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  }
+  return window.__sb;
+}
 
 // ================== ИГРОКИ ==================
 const players = [
@@ -329,7 +339,7 @@ const players = [
 
 const schoolsList = ['Лицей 32'];
 
-// ================== ДАННЫЕ (СИНХРОНИЗАЦИЯ С SUPABASE) ==================
+// ================== ДАННЫЕ ==================
 let session = null;
 let currentUserRole = 'guest';
 let currentProfile = null;
@@ -349,30 +359,27 @@ const MAX_ADMINS = 5;
 
 // ================== ЗАГРУЗКА ИЗ БАЗЫ ==================
 async function loadAllData() {
-  if (!supabase) {
-    console.warn('Supabase не инициализирован');
+  const sb = getSb();
+  if (!sb) {
+    document.getElementById('news-list').innerHTML = '<p class="muted">Ошибка: Supabase не загружен.</p>';
     return;
   }
   try {
-    // Новости
-    const { data: newsData } = await supabase.from('news').select('*').order('created_at', { ascending: false });
+    const { data: newsData } = await sb.from('news').select('*').order('created_at', { ascending: false });
     if (newsData) news = newsData.map(n => ({ id: n.id, date: n.date, title: n.title, text: n.text }));
 
-    // Результаты
-    const { data: resData } = await supabase.from('results').select('*');
+    const { data: resData } = await sb.from('results').select('*');
     if (resData && resData.length) {
       resData.forEach(r => { results[r.match_key] = r.result; });
     }
 
-    // PGN
-    const { data: pgnData } = await supabase.from('match_pgn').select('*');
+    const { data: pgnData } = await sb.from('match_pgn').select('*');
     if (pgnData) {
       matchPGN = {};
       pgnData.forEach(p => { matchPGN[p.key] = p.pgn; });
     }
 
-    // Исключённые
-    const { data: kickedData } = await supabase.from('kicked').select('*');
+    const { data: kickedData } = await sb.from('kicked').select('*');
     if (kickedData) {
       kicked = {};
       kickedData.forEach(k => {
@@ -381,12 +388,10 @@ async function loadAllData() {
       });
     }
 
-    // Жалобы
-    const { data: complaintsData } = await supabase.from('complaints').select('*').order('id', { ascending: false });
+    const { data: complaintsData } = await sb.from('complaints').select('*').order('id', { ascending: false });
     if (complaintsData) complaints = complaintsData;
 
-    // Турниры
-    const { data: tourData } = await supabase.from('tournaments').select('*');
+    const { data: tourData } = await sb.from('tournaments').select('*');
     if (tourData) createdTournaments = tourData;
 
   } catch (e) {
@@ -581,14 +586,15 @@ document.querySelectorAll('#nav button').forEach(btn => {
   });
 });
 
-// ================== АВТОРИЗАЦИЯ (SUPABASE AUTH) ==================
+// ================== АВТОРИЗАЦИЯ ==================
 const authBtn = document.getElementById('auth-btn');
 const adminTabBtn = document.getElementById('admin-tab-btn');
 const achievementsTabBtn = document.getElementById('achievements-tab-btn');
 
 async function initAuth() {
-  if (!supabase) return;
-  const { data: { session: sess } } = await supabase.auth.getSession();
+  const sb = getSb();
+  if (!sb) return;
+  const { data: { session: sess } } = await sb.auth.getSession();
   if (sess) {
     await setSessionFromUser(sess.user);
   } else {
@@ -600,7 +606,8 @@ async function initAuth() {
 }
 
 async function setSessionFromUser(user) {
-  const { data: profile } = await supabase.from('profiles').select('*').eq('id', user.id).single();
+  const sb = getSb();
+  const { data: profile } = await sb.from('profiles').select('*').eq('id', user.id).single();
   const role = user.app_metadata?.role || profile?.role || 'player';
   currentUserRole = role;
   currentProfile = profile;
@@ -644,7 +651,8 @@ function updateSettingsUI() {
 }
 
 async function logout() {
-  if (supabase) await supabase.auth.signOut();
+  const sb = getSb();
+  if (sb) await sb.auth.signOut();
   session = null;
   currentUserRole = 'guest';
   currentProfile = null;
@@ -675,9 +683,9 @@ function openLoginModal() {
   const schoolOptions = schoolsList.map(s => `<option value="${s}">${s}</option>`).join('');
   document.getElementById('modal-content').innerHTML = `
     <h2>Вход</h2>
-    <p class="muted">Для входа используется логин (он превращается в логин@school.local).</p>
+    <p class="muted">Логин и пароль, указанные при регистрации.</p>
     <div class="admin-row">
-      <input id="login-input" placeholder="Логин (например, admin1)">
+      <input id="login-input" placeholder="Логин">
       <input id="password-input" type="password" placeholder="Пароль">
       <button class="btn" onclick="doLogin()">Войти</button>
     </div>
@@ -701,13 +709,15 @@ function openLoginModal() {
 }
 
 window.doLogin = async function() {
+  const sb = getSb();
+  if (!sb) { alert('Supabase не загружен'); return; }
   const login = document.getElementById('login-input').value.trim();
   const pass = document.getElementById('password-input').value;
   const err = document.getElementById('login-error');
   if (!login || !pass) { err.textContent = 'Введите логин и пароль'; return; }
 
   const email = login.includes('@') ? login : login + '@school.local';
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
   if (error) {
     err.textContent = 'Неверный логин или пароль: ' + error.message;
     return;
@@ -722,6 +732,8 @@ window.doLogin = async function() {
 };
 
 window.doRegister = async function() {
+  const sb = getSb();
+  if (!sb) { alert('Supabase не загружен'); return; }
   const firstName = document.getElementById('reg-firstname').value.trim();
   const lastName = document.getElementById('reg-lastname').value.trim();
   const school = document.getElementById('reg-school').value;
@@ -734,7 +746,7 @@ window.doRegister = async function() {
   }
 
   const email = login.includes('@') ? login : login + '@school.local';
-  const { data, error } = await supabase.auth.signUp({
+  const { data, error } = await sb.auth.signUp({
     email,
     password,
     options: {
@@ -748,7 +760,7 @@ window.doRegister = async function() {
   }
 
   if (data.user) {
-    await supabase.from('profiles').upsert({
+    await sb.from('profiles').upsert({
       id: data.user.id,
       login,
       name: `${firstName} ${lastName}`,
@@ -797,12 +809,13 @@ function renderAdminNews() {
 
 window.adminPublishNews = async function() {
   if (currentUserRole !== 'admin') return;
+  const sb = getSb();
   const date = document.getElementById('news-date-input').value.trim() || new Date().toLocaleDateString('ru-RU');
   const title = document.getElementById('news-title-input').value.trim();
   const text = document.getElementById('news-text-input').value.trim();
   if (!title || !text) { alert('Введите заголовок и текст новости'); return; }
   const id = 'n' + Date.now();
-  const { error } = await supabase.from('news').insert({ id, date, title, text });
+  const { error } = await sb.from('news').insert({ id, date, title, text });
   if (error) { alert('Ошибка: ' + error.message); return; }
   news.unshift({ id, date, title, text });
   renderNews();
@@ -815,10 +828,11 @@ window.adminPublishNews = async function() {
 
 window.adminDeleteNews = async function(id) {
   if (currentUserRole !== 'admin') return;
+  const sb = getSb();
   const n = news.find(x => x.id === id);
   if (!n) return;
   if (!confirm(`Удалить новость «${n.title}»?`)) return;
-  const { error } = await supabase.from('news').delete().eq('id', id);
+  const { error } = await sb.from('news').delete().eq('id', id);
   if (error) { alert('Ошибка: ' + error.message); return; }
   news = news.filter(x => x.id !== id);
   renderNews();
@@ -845,13 +859,14 @@ window.adminEditNews = function(id) {
 
 window.saveEditedNews = async function(id) {
   if (currentUserRole !== 'admin') return;
+  const sb = getSb();
   const n = news.find(x => x.id === id);
   if (!n) return;
   const date = document.getElementById('edit-news-date').value.trim();
   const title = document.getElementById('edit-news-title').value.trim();
   const text = document.getElementById('edit-news-text').value.trim();
   if (!title || !text) { alert('Заголовок и текст не могут быть пустыми'); return; }
-  const { error } = await supabase.from('news').update({ date: date || n.date, title, text }).eq('id', id);
+  const { error } = await sb.from('news').update({ date: date || n.date, title, text }).eq('id', id);
   if (error) { alert('Ошибка: ' + error.message); return; }
   n.date = date || n.date;
   n.title = title;
@@ -992,9 +1007,10 @@ function renderStandings() {
 }
 
 window.complain = async function(id) {
+  const sb = getSb();
   const reason = prompt(`Жалоба на ${nameOf(id)}. Причина:`);
   if (reason === null) return;
-  const { error } = await supabase.from('complaints').insert({
+  const { error } = await sb.from('complaints').insert({
     target_id: id,
     target_name: nameOf(id),
     reason,
@@ -1218,13 +1234,14 @@ function renderAdmin() {
 
 window.adminKick = async function() {
   if (currentUserRole !== 'admin') return;
+  const sb = getSb();
   const tournamentId = document.getElementById('kick-tournament-select').value;
   const id = +document.getElementById('kick-select').value;
   if (!id) return;
   const tName = getTournamentsArchive().find(t => t.id === tournamentId)?.name || tournamentId;
   if (!confirm(`Исключить ${nameOf(id)} из турнира «${tName}»?`)) return;
 
-  const { error } = await supabase.from('kicked').insert({ tournament_id: tournamentId, player_id: id });
+  const { error } = await sb.from('kicked').insert({ tournament_id: tournamentId, player_id: id });
   if (error && !error.message.includes('duplicate')) { alert('Ошибка: ' + error.message); return; }
 
   if (!kicked[tournamentId]) kicked[tournamentId] = [];
@@ -1236,7 +1253,8 @@ window.adminKick = async function() {
 
 window.unKick = async function(id, tournamentId = 'current') {
   if (currentUserRole !== 'admin') return;
-  await supabase.from('kicked').delete().eq('tournament_id', tournamentId).eq('player_id', id);
+  const sb = getSb();
+  await sb.from('kicked').delete().eq('tournament_id', tournamentId).eq('player_id', id);
   kicked[tournamentId] = getKicked(tournamentId).filter(x => x !== id);
   renderAdmin();
   if (tournamentId === 'current') renderStandings();
@@ -1244,11 +1262,12 @@ window.unKick = async function(id, tournamentId = 'current') {
 
 window.adminCreateTournament = async function() {
   if (currentUserRole !== 'admin') return;
+  const sb = getSb();
   const name = document.getElementById('new-tournament-name').value.trim();
   const date = document.getElementById('new-tournament-date').value.trim();
   if (!name) { alert('Введите название турнира'); return; }
   const id = 't' + Date.now();
-  const { error } = await supabase.from('tournaments').insert({ id, name, date: date || '—', status: 'Запланирован' });
+  const { error } = await sb.from('tournaments').insert({ id, name, date: date || '—', status: 'Запланирован' });
   if (error) { alert('Ошибка: ' + error.message); return; }
   createdTournaments.push({ id, name, date: date || '—', status: 'Запланирован' });
   document.getElementById('new-tournament-name').value = '';
@@ -1389,6 +1408,7 @@ window.downloadPGN = function(tournamentId, roundIdx, matchKey) {
 };
 
 async function adminPastePGN(tournamentId, roundIdx, matchKey) {
+  const sb = getSb();
   try {
     const text = await navigator.clipboard.readText();
     if (!text || !(/\[White\s+"|1\.\s/.test(text))) {
@@ -1402,9 +1422,10 @@ async function adminPastePGN(tournamentId, roundIdx, matchKey) {
 }
 
 async function saveMatchPGN(tournamentId, roundIdx, matchKey, pgn) {
+  const sb = getSb();
   const key = `${tournamentId}|${roundIdx}|${matchKey}`;
 
-  const { error } = await supabase.from('match_pgn').upsert({ key, pgn });
+  const { error } = await sb.from('match_pgn').upsert({ key, pgn });
   if (error) { alert('Ошибка сохранения PGN: ' + error.message); return; }
   matchPGN[key] = pgn;
 
@@ -1431,7 +1452,7 @@ async function saveMatchPGN(tournamentId, roundIdx, matchKey, pgn) {
       results[matchKey] = res;
       updates.push({ match_key: matchKey, result: res });
 
-      const { error: resErr } = await supabase.from('results').upsert(updates);
+      const { error: resErr } = await sb.from('results').upsert(updates);
       if (resErr) console.error('Ошибка сохранения результата:', resErr.message);
 
       renderStandings();
@@ -1545,6 +1566,11 @@ window.verifyCertificate = async function() {
 // ================== СТАРТ ==================
 (async function init() {
   updateAuthUI();
+  const client = getSb();
+  if (!client) {
+    document.getElementById('news-list').innerHTML = '<p class="muted">Не удалось подключиться к базе (Supabase SDK не загружен).</p>';
+    return;
+  }
   await initAuth();
   await loadAllData();
 })();
