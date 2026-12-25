@@ -275,7 +275,7 @@
       <div class="settings-block">
         <div class="settings-row">
           <span>Версия сайта</span>
-          <span class="version-badge">2.4.0 · Supabase</span>
+          <span class="version-badge">2.4.1 · Supabase</span>
         </div>
         <div class="settings-row">
           <span>Тема оформления</span>
@@ -814,9 +814,8 @@ window.doRegister = async function() {
     });
   }
 
-  err.textContent = '';
+  document.getElementById('modal-bg').classList.remove('open');
   alert('Регистрация успешна! Теперь войдите.');
-  openLoginModal();
 };
 
 // ================== НОВОСТИ ==================
