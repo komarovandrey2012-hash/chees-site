@@ -283,7 +283,7 @@
       <div class="settings-block">
         <div class="settings-row">
           <span>Версия сайта</span>
-          <span class="version-badge">2.6.0 · Supabase</span>
+          <span class="version-badge">2.6.1 · Supabase</span>
         </div>
         <div class="settings-row">
           <span>Тема оформления</span>
@@ -414,7 +414,7 @@ async function loadAllData() {
   renderTournamentSelect();
 
   window.__dataLoaded = true;
-  if (currentUserRole === 'admin') renderAdmin();
+  if (currentUserRole === 'admin' && document.getElementById('admin-info')) renderAdmin();
 }
 
 // ================== СЕТКА ==================
@@ -592,7 +592,7 @@ document.querySelectorAll('#nav button').forEach(btn => {
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
     if (btn.dataset.tab === 'achievements') loadCertificates();
     if (btn.dataset.tab === 'tournament') renderTournamentSelect();
-    if (btn.dataset.tab === 'admin') renderAdmin();
+    if (btn.dataset.tab === 'admin' && document.getElementById('admin-info')) renderAdmin();
   });
 });
 
@@ -616,7 +616,7 @@ async function initAuth() {
     }
     updateAuthUI();
 
-    if (currentUserRole === 'admin') {
+    if (currentUserRole === 'admin' && document.getElementById('admin-info')) {
       if (!window.__dataLoaded) await loadAllData();
       renderAdmin();
     }
@@ -632,7 +632,7 @@ async function initAuth() {
   }
   updateAuthUI();
   closeModal();
-  if (currentUserRole === 'admin') renderAdmin();
+  if (currentUserRole === 'admin' && document.getElementById('admin-info')) renderAdmin();
 }
 
 async function setSessionFromUser(user) {
@@ -776,7 +776,7 @@ window.doLogin = async function() {
   }
 
   updateAuthUI();
-  if (currentUserRole === 'admin') {
+  if (currentUserRole === 'admin' && document.getElementById('admin-info')) {
     if (!window.__dataLoaded) await loadAllData();
     renderAdmin();
   }
@@ -1073,7 +1073,7 @@ window.complain = async function(id) {
   });
   if (error) { alert('Ошибка: ' + error.message); return; }
   alert('Жалоба отправлена администратору');
-  if (currentUserRole === 'admin') renderAdmin();
+  if (currentUserRole === 'admin' && document.getElementById('admin-info')) renderAdmin();
 };
 
 renderStandings();
@@ -1275,9 +1275,10 @@ function fillCertificateSelectors() {
 
 function renderAdmin() {
   if (currentUserRole !== 'admin') return;
-  if (!document.getElementById('admin-info')) return;
+  const info = document.getElementById('admin-info');
+  if (!info) return;
 
-  document.getElementById('admin-info').innerHTML = `
+  info.innerHTML = `
     <p>Вы вошли как <strong>${session?.name || ''}</strong> <span class="badge-admin">админ</span></p>
   `;
 
@@ -1291,11 +1292,16 @@ function renderAdmin() {
   updateKickPlayerSelect();
 
   const promoteSelect = document.getElementById('promote-select');
-  promoteSelect.innerHTML = players.map(p => `<option value="${p.id}">${p.id}. ${p.name}</option>`).join('');
+  if (promoteSelect) {
+    promoteSelect.innerHTML = players.map(p => `<option value="${p.id}">${p.id}. ${p.name}</option>`).join('');
+  }
 
-  document.getElementById('complaints-log').innerHTML = complaints.length
-    ? complaints.map(c => `<p>${c.date} · <strong>${c.from_name}</strong> → ${c.target_name}: ${c.reason}</p>`).join('')
-    : '<p class="muted">Жалоб пока нет.</p>';
+  const compLog = document.getElementById('complaints-log');
+  if (compLog) {
+    compLog.innerHTML = complaints.length
+      ? complaints.map(c => `<p>${c.date} · <strong>${c.from_name}</strong> → ${c.target_name}: ${c.reason}</p>`).join('')
+      : '<p class="muted">Жалоб пока нет.</p>';
+  }
 
   renderAdminNews();
   fillShotSelectors();
@@ -1584,7 +1590,7 @@ async function loadCertificates() {
 
     container.innerHTML = list.map(cert => {
       const medal = cert.place === 1 ? '🥇' : cert.place === 2 ? '🥈' : cert.place === 3 ? '🥉' : '🏅';
-      const expired = new Date(cert.expires_at) < new Date();
+      const expired = cert.expires_at && new Date(cert.expires_at) < new Date();
       const statusText = cert.status === 'revoked' ? 'Отозван'
         : expired ? 'Срок истёк' : 'Действует';
       return `
@@ -1703,7 +1709,7 @@ window.verifyCertificate = async function() {
     await dataPromise;
 
     renderTournamentSelect();
-    if (currentUserRole === 'admin') renderAdmin();
+    if (currentUserRole === 'admin' && document.getElementById('admin-info')) renderAdmin();
   } catch (e) {
     console.error('INIT ERROR:', e);
   }
