@@ -275,7 +275,7 @@
       <div class="settings-block">
         <div class="settings-row">
           <span>Версия сайта</span>
-          <span class="version-badge">2.3.3 · Supabase</span>
+          <span class="version-badge">2.4.0 · Supabase</span>
         </div>
         <div class="settings-row">
           <span>Тема оформления</span>
@@ -364,46 +364,44 @@ async function loadAllData() {
     document.getElementById('news-list').innerHTML = '<p class="muted">Ошибка: Supabase не загружен.</p>';
     return;
   }
-  try {
-    const { data: newsData } = await sb.from('news').select('*').order('created_at', { ascending: false });
-    if (newsData) news = newsData.map(n => ({ id: n.id, date: n.date, title: n.title, text: n.text }));
 
-    const { data: resData } = await sb.from('results').select('*');
-    if (resData && resData.length) {
-      resData.forEach(r => { results[r.match_key] = r.result; });
-    }
+  const safe = async (p) => {
+    try { return await p; } catch (e) { console.warn('Ошибка запроса:', e); return null; }
+  };
 
-    const { data: pgnData } = await sb.from('match_pgn').select('*');
-    if (pgnData) {
-      matchPGN = {};
-      pgnData.forEach(p => { matchPGN[p.key] = p.pgn; });
-    }
+  const [newsRes, resRes, pgnRes, kickedRes, compRes, tourRes] = await Promise.all([
+    safe(sb.from('news').select('*').order('created_at', { ascending: false })),
+    safe(sb.from('results').select('*')),
+    safe(sb.from('match_pgn').select('*')),
+    safe(sb.from('kicked').select('*')),
+    safe(sb.from('complaints').select('*').order('id', { ascending: false })),
+    safe(sb.from('tournaments').select('*')),
+  ]);
 
-    const { data: kickedData } = await sb.from('kicked').select('*');
-    if (kickedData) {
-      kicked = {};
-      kickedData.forEach(k => {
-        if (!kicked[k.tournament_id]) kicked[k.tournament_id] = [];
-        kicked[k.tournament_id].push(k.player_id);
-      });
-    }
-
-    const { data: complaintsData } = await sb.from('complaints').select('*').order('id', { ascending: false });
-    if (complaintsData) complaints = complaintsData;
-
-    const { data: tourData } = await sb.from('tournaments').select('*');
-    if (tourData) createdTournaments = tourData;
-
-  } catch (e) {
-    console.error('Ошибка загрузки данных:', e);
+  if (newsRes && newsRes.data) news = newsRes.data.map(n => ({ id: n.id, date: n.date, title: n.title, text: n.text }));
+  if (resRes && resRes.data) resRes.data.forEach(r => { results[r.match_key] = r.result; });
+  if (pgnRes && pgnRes.data) {
+    matchPGN = {};
+    pgnRes.data.forEach(p => { matchPGN[p.key] = p.pgn; });
   }
+  if (kickedRes && kickedRes.data) {
+    kicked = {};
+    kickedRes.data.forEach(k => {
+      if (!kicked[k.tournament_id]) kicked[k.tournament_id] = [];
+      kicked[k.tournament_id].push(k.player_id);
+    });
+  }
+  if (compRes && compRes.data) complaints = compRes.data;
+  if (tourRes && tourRes.data) createdTournaments = tourRes.data;
 
   renderNews();
   renderStandings();
   renderArchive();
   renderSchools();
-  if (currentUserRole === 'admin') renderAdmin();
   renderTournamentSelect();
+
+  window.__dataLoaded = true;
+  if (currentUserRole === 'admin') renderAdmin();
 }
 
 // ================== СЕТКА ==================
@@ -583,6 +581,7 @@ document.querySelectorAll('#nav button').forEach(btn => {
     document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
     if (btn.dataset.tab === 'achievements') loadCertificates();
     if (btn.dataset.tab === 'tournament') renderTournamentSelect();
+    if (btn.dataset.tab === 'admin') renderAdmin();
   });
 });
 
@@ -594,6 +593,24 @@ const achievementsTabBtn = document.getElementById('achievements-tab-btn');
 async function initAuth() {
   const sb = getSb();
   if (!sb) return;
+
+  sb.auth.onAuthStateChange(async (event, sess) => {
+    console.log('Auth event:', event);
+    if (sess) {
+      await setSessionFromUser(sess.user);
+    } else {
+      session = null;
+      currentUserRole = 'guest';
+      currentProfile = null;
+    }
+    updateAuthUI();
+
+    if (currentUserRole === 'admin') {
+      if (!window.__dataLoaded) await loadAllData();
+      renderAdmin();
+    }
+  });
+
   const { data: { session: sess } } = await sb.auth.getSession();
   if (sess) {
     await setSessionFromUser(sess.user);
@@ -603,6 +620,8 @@ async function initAuth() {
     currentProfile = null;
   }
   updateAuthUI();
+  document.getElementById('modal-bg').classList.remove('open');
+  if (currentUserRole === 'admin') renderAdmin();
 }
 
 async function setSessionFromUser(user) {
@@ -658,7 +677,13 @@ function updateSettingsUI() {
 
 async function logout() {
   const sb = getSb();
-  if (sb) await sb.auth.signOut();
+  if (sb) {
+    try {
+      await sb.auth.signOut({ scope: 'local' });
+    } catch (e) {
+      console.warn('Ошибка выхода:', e);
+    }
+  }
   session = null;
   currentUserRole = 'guest';
   currentProfile = null;
@@ -740,7 +765,10 @@ window.doLogin = async function() {
   }
 
   updateAuthUI();
-  if (currentUserRole === 'admin') renderAdmin();
+  if (currentUserRole === 'admin') {
+    if (!window.__dataLoaded) await loadAllData();
+    renderAdmin();
+  }
   if (currentUserRole === 'player') {
     document.querySelector('#nav button[data-tab="news"]').click();
   }
@@ -1222,6 +1250,7 @@ function fillShotMatches() {
 
 function renderAdmin() {
   if (currentUserRole !== 'admin') return;
+  if (!document.getElementById('admin-info')) return;
 
   document.getElementById('admin-info').innerHTML = `
     <p>Вы вошли как <strong>${session?.name || ''}</strong> <span class="badge-admin">админ</span></p>
@@ -1444,37 +1473,27 @@ async function saveMatchPGN(tournamentId, roundIdx, matchKey, pgn) {
   matchPGN[key] = pgn;
 
   const m = pgn.match(/\[Result\s+"([^"]+)"\]/);
-  if (m) {
-    const r = m[1].trim();
-    let res = null;
-    if (r === '1-0') res = 'w';
-    else if (r === '0-1') res = 'b';
-    else if (r === '1/2-1/2') res = 'd';
+  if (!m) return;
 
-    if (res && tournamentId === 'current') {
-      const wName = (pgn.match(/\[White\s+"([^"]+)"\]/) || [])[1] || '';
-      const bName = (pgn.match(/\[Black\s+"([^"]+)"\]/) || [])[1] || '';
-      const wPlayer = players.find(p => p.name.toLowerCase().includes(wName.toLowerCase().split(' ')[0]));
-      const bPlayer = players.find(p => p.name.toLowerCase().includes(bName.toLowerCase().split(' ')[0]));
+  const r = m[1].trim();
+  let res = null;
+  if (r === '1-0') res = 'w';
+  else if (r === '0-1') res = 'b';
+  else if (r === '1/2-1/2') res = 'd';
+  if (!res || tournamentId !== 'current') return;
 
-      const updates = [];
-      if (wPlayer && bPlayer) {
-        const wk = `${wPlayer.id}-${bPlayer.id}`;
-        results[wk] = res;
-        updates.push({ match_key: wk, result: res });
-      }
-      results[matchKey] = res;
-      updates.push({ match_key: matchKey, result: res });
-
-      const { error: resErr } = await sb.from('results').upsert(updates);
-      if (resErr) console.error('Ошибка сохранения результата:', resErr.message);
-
-      renderStandings();
-      renderDay(roundIdx);
-      renderMvpDay(roundIdx);
-      renderArchive();
-    }
+  results[matchKey] = res;
+  const { error: resErr } = await sb.from('results').upsert({ match_key: matchKey, result: res });
+  if (resErr) {
+    console.error('Ошибка сохранения результата:', resErr.message);
+    alert('PGN сохранён, но результат не записался: ' + resErr.message);
+    return;
   }
+
+  renderStandings();
+  renderDay(roundIdx);
+  renderMvpDay(roundIdx);
+  renderArchive();
 }
 
 window.adminPasteScreenshotFromUI = async function() {
@@ -1579,14 +1598,25 @@ window.verifyCertificate = async function() {
 
 // ================== СТАРТ ==================
 (async function init() {
-  updateAuthUI();
-  const client = getSb();
-  if (!client) {
-    document.getElementById('news-list').innerHTML = '<p class="muted">Не удалось подключиться к базе (Supabase SDK не загружен).</p>';
-    return;
+  try {
+    updateAuthUI();
+    const client = getSb();
+    if (!client) {
+      document.getElementById('news-list').innerHTML = '<p class="muted">Не удалось подключиться к базе (Supabase SDK не загружен).</p>';
+      return;
+    }
+
+    const dataPromise = loadAllData();
+    const authPromise = initAuth();
+
+    await authPromise;
+    await dataPromise;
+
+    renderTournamentSelect();
+    if (currentUserRole === 'admin') renderAdmin();
+  } catch (e) {
+    console.error('INIT ERROR:', e);
   }
-  await initAuth();
-  await loadAllData();
 })();
 </script>
 </body>
