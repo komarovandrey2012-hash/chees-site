@@ -114,7 +114,6 @@
   <button data-tab="streams">Трансляции</button>
   <button data-tab="archive">Статистика турниров</button>
   <button data-tab="schools">Топ школ</button>
-  <button data-tab="join">Набор</button>
   <button data-tab="achievements" id="achievements-tab-btn" style="display:none">Достижения</button>
   <button data-tab="admin" id="admin-tab-btn" style="display:none">Админ</button>
   <button data-tab="settings">Настройки</button>
@@ -190,14 +189,6 @@
     </section>
   </div>
 
-  <div id="tab-join" class="tab">
-    <section>
-      <h2>Набор на новые турниры</h2>
-      <p>Хочешь сыграть в следующем турнире школы или межшкольной лиги? Заполни форму или напиши организатору.</p>
-      <p><a class="btn" href="#" target="_blank" id="join-link">Открыть форму записи</a></p>
-    </section>
-  </div>
-
   <div id="tab-achievements" class="tab">
     <section>
       <h2>Мои достижения</h2>
@@ -242,10 +233,17 @@
       </div>
 
       <h3>Создать турнир</h3>
-      <div class="admin-row">
+      <div class="admin-col">
         <input id="new-tournament-name" placeholder="Название турнира">
         <input id="new-tournament-date" placeholder="Дата (например, 2027)">
-        <button class="btn" onclick="adminCreateTournament()">Создать</button>
+        <select id="new-tournament-format">
+          <option value="online">Онлайн (Chess.com)</option>
+          <option value="offline">Очный</option>
+        </select>
+        <textarea id="new-tournament-description" placeholder="Описание турнира (место, правила, ссылка и т.д.)"></textarea>
+        <div>
+          <button class="btn" onclick="adminCreateTournament()">Создать</button>
+        </div>
       </div>
 
       <h3>Назначить администратора</h3>
@@ -275,7 +273,7 @@
       <div class="settings-block">
         <div class="settings-row">
           <span>Версия сайта</span>
-          <span class="version-badge">2.4.1 · Supabase</span>
+          <span class="version-badge">2.5.0 · Supabase</span>
         </div>
         <div class="settings-row">
           <span>Тема оформления</span>
@@ -458,8 +456,6 @@ const rounds = buildRounds();
 const dates = ['—','—','—','—','—','—','—','—','—','—','—'];
 const mainTwitchChannel = 'chess_school_league';
 const matchStreams = {};
-
-const joinFormUrl = '#';
 
 // ================== ВСПОМОГАТЕЛЬНЫЕ ==================
 function nameOf(id) { return players.find(p => p.id === id).name; }
@@ -1109,6 +1105,8 @@ function getTournamentsArchive() {
     name: 'Зимний турнир класса',
     date: '2026',
     status: 'Идёт',
+    format: 'online',
+    description: '',
     players: players.map(p => { const s = scoreOf(p.id); return { id: p.id, name: p.name, score: s.score, w: s.w, d: s.d, l: s.l }; }),
     mvp: (() => { const s = players.map(p => ({ ...p, ...scoreOf(p.id) })).sort((a,b) => b.score - a.score || b.w - a.w); return s[0]; })(),
   };
@@ -1120,7 +1118,7 @@ function renderArchive() {
   document.getElementById('archive-cards').innerHTML = archive.map(t => `
     <div class="card" onclick="openTournament('${t.id}')">
       <h4>${t.name}</h4>
-      <div class="muted">${t.date} · ${t.players ? t.players.length : 0} участников</div>
+      <div class="muted">${t.date} · ${t.format === 'offline' ? 'Очный' : 'Онлайн'} · ${t.players ? t.players.length : 0} участников</div>
       <p style="margin:8px 0 0"><strong>MVP:</strong> ${t.mvp ? t.mvp.name + ' (' + t.mvp.score + ')' : '—'}</p>
       <p class="muted">Статус: ${t.status}</p>
     </div>
@@ -1140,7 +1138,8 @@ window.openTournament = function(id) {
   }
   document.getElementById('modal-content').innerHTML = `
     <h2>${t.name}</h2>
-    <p class="muted">${t.date} · ${t.status}</p>
+    <p class="muted">${t.date} · ${t.format === 'offline' ? 'Очный' : 'Онлайн'} · ${t.status}</p>
+    ${t.description ? `<p>${t.description}</p>` : ''}
     <p><strong>MVP турнира:</strong> ${t.mvp ? t.mvp.name + ' (' + t.mvp.score + ' очк.)' : '—'}</p>
     <table><thead><tr><th>#</th><th class="name">Игрок</th><th>Очки</th><th>В</th><th>Н</th><th>П</th></tr></thead><tbody>${rows}</tbody></table>
   `;
@@ -1191,8 +1190,6 @@ window.openSchool = function(schoolName) {
   document.getElementById('modal-bg').classList.add('open');
 };
 renderSchools();
-
-document.getElementById('join-link').href = joinFormUrl;
 
 // ================== АДМИН-ПАНЕЛЬ ==================
 function updateKickPlayerSelect() {
@@ -1308,13 +1305,18 @@ window.adminCreateTournament = async function() {
   const sb = getSb();
   const name = document.getElementById('new-tournament-name').value.trim();
   const date = document.getElementById('new-tournament-date').value.trim();
+  const format = document.getElementById('new-tournament-format').value;
+  const description = document.getElementById('new-tournament-description').value.trim();
   if (!name) { alert('Введите название турнира'); return; }
   const id = 't' + Date.now();
-  const { error } = await sb.from('tournaments').insert({ id, name, date: date || '—', status: 'Запланирован' });
+  const { error } = await sb.from('tournaments').insert({
+    id, name, date: date || '—', status: 'Запланирован', format, description
+  });
   if (error) { alert('Ошибка: ' + error.message); return; }
-  createdTournaments.push({ id, name, date: date || '—', status: 'Запланирован' });
+  createdTournaments.push({ id, name, date: date || '—', status: 'Запланирован', format, description });
   document.getElementById('new-tournament-name').value = '';
   document.getElementById('new-tournament-date').value = '';
+  document.getElementById('new-tournament-description').value = '';
   renderArchive();
   renderAdmin();
   alert('Турнир создан');
