@@ -246,10 +246,20 @@
         </div>
       </div>
 
-      <h3>Назначить администратора</h3>
-      <div class="admin-row">
-        <select id="promote-select"></select>
-        <button class="btn" onclick="adminPromote()">Назначить</button>
+      <h3>Выдать сертификат</h3>
+      <div class="admin-col">
+        <select id="cert-tournament-select"></select>
+        <select id="cert-place-select">
+          <option value="1">I место</option>
+          <option value="2">II место</option>
+          <option value="3">III место</option>
+          <option value="0">Участник</option>
+        </select>
+        <select id="cert-owner-select"></select>
+        <input id="cert-expires-input" placeholder="Действителен до (например, 2027-12-20)">
+        <div>
+          <button class="btn" onclick="adminIssueCertificate()">Выдать сертификат</button>
+        </div>
       </div>
 
       <h3>Жалобы игроков</h3>
@@ -273,7 +283,7 @@
       <div class="settings-block">
         <div class="settings-row">
           <span>Версия сайта</span>
-          <span class="version-badge">2.5.0 · Supabase</span>
+          <span class="version-badge">2.6.0 · Supabase</span>
         </div>
         <div class="settings-row">
           <span>Тема оформления</span>
@@ -317,6 +327,11 @@ function getSb() {
     window.__sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   }
   return window.__sb;
+}
+
+function closeModal() {
+  const bg = document.getElementById('modal-bg');
+  if (bg) bg.classList.remove('open');
 }
 
 // ================== ИГРОКИ ==================
@@ -616,7 +631,7 @@ async function initAuth() {
     currentProfile = null;
   }
   updateAuthUI();
-  document.getElementById('modal-bg').classList.remove('open');
+  closeModal();
   if (currentUserRole === 'admin') renderAdmin();
 }
 
@@ -750,7 +765,7 @@ window.doLogin = async function() {
     return;
   }
 
-  document.getElementById('modal-bg').classList.remove('open');
+  closeModal();
 
   try {
     await setSessionFromUser(data.user);
@@ -798,6 +813,8 @@ window.doRegister = async function() {
     return;
   }
 
+  closeModal();
+
   if (data.user) {
     await sb.from('profiles').upsert({
       id: data.user.id,
@@ -810,7 +827,6 @@ window.doRegister = async function() {
     });
   }
 
-  document.getElementById('modal-bg').classList.remove('open');
   alert('Регистрация успешна! Теперь войдите.');
 };
 
@@ -911,7 +927,7 @@ window.saveEditedNews = async function(id) {
   n.text = text;
   renderNews();
   renderAdminNews();
-  document.getElementById('modal-bg').classList.remove('open');
+  closeModal();
 };
 
 // ================== ТУРНИР ==================
@@ -1147,8 +1163,8 @@ window.openTournament = function(id) {
 };
 renderArchive();
 
-document.getElementById('modal-close').onclick = () => document.getElementById('modal-bg').classList.remove('open');
-document.getElementById('modal-bg').onclick = (e) => { if (e.target.id === 'modal-bg') document.getElementById('modal-bg').classList.remove('open'); };
+document.getElementById('modal-close').onclick = closeModal;
+document.getElementById('modal-bg').onclick = (e) => { if (e.target.id === 'modal-bg') closeModal(); };
 
 // ================== ТОП ШКОЛ ==================
 function getSchoolStats(schoolName) {
@@ -1244,6 +1260,19 @@ function fillShotMatches() {
   }).join('');
 }
 
+function fillCertificateSelectors() {
+  const tSel = document.getElementById('cert-tournament-select');
+  tSel.innerHTML = getTournamentsArchive().map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+  const oSel = document.getElementById('cert-owner-select');
+  oSel.innerHTML = players.map(p => `<option value="${p.name}">${p.name}</option>`).join('');
+  const expInput = document.getElementById('cert-expires-input');
+  if (!expInput.value) {
+    const nextYear = new Date();
+    nextYear.setFullYear(nextYear.getFullYear() + 1);
+    expInput.value = nextYear.toISOString().slice(0, 10);
+  }
+}
+
 function renderAdmin() {
   if (currentUserRole !== 'admin') return;
   if (!document.getElementById('admin-info')) return;
@@ -1270,6 +1299,7 @@ function renderAdmin() {
 
   renderAdminNews();
   fillShotSelectors();
+  fillCertificateSelectors();
 }
 
 window.adminKick = async function() {
@@ -1511,9 +1541,16 @@ let certsCache = null;
 
 async function fetchCertificates() {
   if (!certsCache) {
-    const res = await fetch('certificates.json');
-    const data = await res.json();
-    certsCache = data.certificates;
+    const sb = getSb();
+    if (!sb) return [];
+    try {
+      const { data, error } = await sb.from('certificates').select('*').order('issued_at', { ascending: false });
+      if (error) { console.warn('Ошибка загрузки сертификатов:', error.message); return []; }
+      certsCache = data || [];
+    } catch (e) {
+      console.warn(e);
+      return [];
+    }
   }
   return certsCache;
 }
@@ -1547,16 +1584,16 @@ async function loadCertificates() {
 
     container.innerHTML = list.map(cert => {
       const medal = cert.place === 1 ? '🥇' : cert.place === 2 ? '🥈' : cert.place === 3 ? '🥉' : '🏅';
-      const expired = new Date(cert.expiresAt) < new Date();
+      const expired = new Date(cert.expires_at) < new Date();
       const statusText = cert.status === 'revoked' ? 'Отозван'
         : expired ? 'Срок истёк' : 'Действует';
       return `
         <div class="mvp-card" style="margin-bottom:12px">
           <div class="mvp-avatar">${medal}</div>
           <div>
-            <div class="mvp-name">${cert.place} место · ${cert.tournament}</div>
+            <div class="mvp-name">${cert.place ? cert.place + ' место · ' : ''}${cert.tournament}</div>
             <div class="mvp-sub">Владелец: ${cert.owner}</div>
-            <div class="mvp-sub">№ ${cert.id} · выдан ${cert.issuedAt} · до ${cert.expiresAt}</div>
+            <div class="mvp-sub">№ ${cert.id} · выдан ${cert.issued_at || '—'} · до ${cert.expires_at || '—'}</div>
             <div class="mvp-sub">Статус: ${statusText}</div>
           </div>
         </div>`;
@@ -1566,13 +1603,65 @@ async function loadCertificates() {
   }
 }
 
+async function generateCertificateId() {
+  const sb = getSb();
+  const year = new Date().getFullYear();
+  const prefix = `CERT-${year}-`;
+
+  try {
+    const { data } = await sb.from('certificates').select('id').like('id', `${prefix}%`);
+    const nums = (data || [])
+      .map(r => parseInt((r.id || '').replace(prefix, ''), 10))
+      .filter(n => !isNaN(n));
+    const next = nums.length ? Math.max(...nums) + 1 : 1;
+    return `${prefix}${String(next).padStart(3, '0')}`;
+  } catch (e) {
+    return `${prefix}${String(Date.now() % 1000).padStart(3, '0')}`;
+  }
+}
+
+window.adminIssueCertificate = async function() {
+  if (currentUserRole !== 'admin') return;
+  const sb = getSb();
+  const tournamentId = document.getElementById('cert-tournament-select').value;
+  const place = +document.getElementById('cert-place-select').value;
+  const owner = document.getElementById('cert-owner-select').value;
+  const expiresAt = document.getElementById('cert-expires-input').value.trim();
+
+  const archive = getTournamentsArchive();
+  const t = archive.find(x => x.id === tournamentId);
+  const tournamentName = t ? t.name : tournamentId;
+
+  if (!tournamentName || !owner) { alert('Выберите турнир и владельца'); return; }
+
+  const id = await generateCertificateId();
+  const issuedAt = new Date().toISOString().slice(0, 10);
+
+  const { error } = await sb.from('certificates').insert({
+    id,
+    tournament: tournamentName,
+    place,
+    owner,
+    issued_at: issuedAt,
+    expires_at: expiresAt || null,
+    status: 'active'
+  });
+
+  if (error) { alert('Ошибка выдачи сертификата: ' + error.message); return; }
+
+  certsCache = null;
+  alert(`Сертификат выдан:\n№ ${id}\nТурнир: ${tournamentName}\nВладелец: ${owner}\nМесто: ${place || 'участник'}`);
+};
+
 window.verifyCertificate = async function() {
   const input = document.getElementById('cert-input').value.trim().toUpperCase();
   const resultBox = document.getElementById('cert-result');
   if (!input) { resultBox.innerHTML = 'Введите номер сертификата.'; return; }
   try {
-    const certs = await fetchCertificates();
-    const cert = certs.find(c => c.id.toUpperCase() === input);
+    const sb = getSb();
+    const { data, error } = await sb.from('certificates').select('*').ilike('id', input).limit(1);
+    if (error) { resultBox.innerHTML = 'Ошибка проверки: ' + error.message; return; }
+    const cert = data && data[0];
     if (!cert) {
       resultBox.innerHTML = `❌ <b>Сертификат не найден.</b> Проверьте номер.`;
       return;
@@ -1581,16 +1670,16 @@ window.verifyCertificate = async function() {
       resultBox.innerHTML = `❌ <b>Сертификат отозван.</b><br>№ ${cert.id}`;
       return;
     }
-    const expired = new Date(cert.expiresAt) < new Date();
+    const expired = cert.expires_at && new Date(cert.expires_at) < new Date();
     if (expired) {
       resultBox.innerHTML = `⚠️ <b>Срок действия истёк.</b><br>
         № ${cert.id}<br>Турнир: ${cert.tournament}<br>Место: ${cert.place}<br>
-        Владелец: ${cert.owner}<br>Истёк: ${cert.expiresAt}`;
+        Владелец: ${cert.owner}<br>Истёк: ${cert.expires_at}`;
       return;
     }
     resultBox.innerHTML = `✅ <b>Сертификат подлинный.</b><br>
       № ${cert.id}<br>Турнир: ${cert.tournament}<br>Место: ${cert.place}<br>
-      Владелец: ${cert.owner}<br>Выдан: ${cert.issuedAt}<br>Действителен до: ${cert.expiresAt}`;
+      Владелец: ${cert.owner}<br>Выдан: ${cert.issued_at || '—'}<br>Действителен до: ${cert.expires_at || '—'}`;
   } catch (e) {
     resultBox.innerHTML = 'Ошибка проверки: ' + e.message;
     console.error(e);
